@@ -70,11 +70,37 @@
           </div>
 
           <!-- What the drill asks for, behind a rule: the same bar, the other
-               group. Left to right in the order they compose — clef, then how
-               far past it, then the two pitch limits — and last how many of
+               group. Each deck asks its own question, so each shows its own
+               fields and the rest are hidden: the naming deck a clef, how far
+               past it, then the two pitch limits; the playing deck a hand
+               position, which octave, and how far past the hands — or, in
+               Custom, the naming deck's four. Last, for both, how many of
                those notes to read at once. -->
           <div class="controls">
-            <span class="setting">
+            <span class="setting" id="field-position">
+              <label for="position">Position</label>
+              <select id="position">
+                <option value="middle-c">Middle C</option>
+                <option value="c">C</option>
+                <option value="g">G</option>
+                <option value="f">F</option>
+                <option value="custom">Custom</option>
+              </select>
+            </span>
+            <span class="setting" id="field-octave">
+              <label for="octave">Octave</label>
+              <select id="octave"></select>
+            </span>
+            <span class="setting" id="field-reach">
+              <label for="reach">Reach</label>
+              <select id="reach">
+                <option value="0">Under the fingers</option>
+                <option value="1">1 step</option>
+                <option value="2">2 steps</option>
+                <option value="any">Anywhere</option>
+              </select>
+            </span>
+            <span class="setting" id="field-clefs">
               <label for="clefs">Clef</label>
               <select id="clefs">
                 <option value="both">Both</option>
@@ -82,19 +108,19 @@
                 <option value="bass">Bass</option>
               </select>
             </span>
-            <span class="setting">
-              <label for="ledgers">Range</label>
+            <span class="setting" id="field-ledgers">
+              <label for="ledgers">Ledger lines</label>
               <select id="ledgers">
                 <option value="0">On the staff</option>
                 <option value="1">One ledger</option>
                 <option value="2">Two ledgers</option>
               </select>
             </span>
-            <span class="setting">
+            <span class="setting" id="field-lowest">
               <label for="lowest">Lowest</label>
               <select id="lowest"></select>
             </span>
-            <span class="setting">
+            <span class="setting" id="field-highest">
               <label for="highest">Highest</label>
               <select id="highest"></select>
             </span>

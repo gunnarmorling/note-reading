@@ -270,6 +270,184 @@ export function candidateIds(clefNames, ledgers, lowest, highest, mode) {
     .map((dn) => cardId(dn, mode));
 }
 
+// --- hand positions -------------------------------------------------------
+
+/**
+ * The method-book positions: two five-finger spans, one per hand, each given
+ * by its lowest note. The playing deck chooses its notes by these rather than
+ * by clef and limits, because "E3 to A4 with one ledger line" is a description
+ * nobody was ever taught and "middle C position" is one every beginner was.
+ *
+ * Only middle C position is contiguous — the thumbs share C4. The other three
+ * leave two notes between the hands, which reach 1 fills from either side.
+ */
+export const POSITIONS = [
+  { id: "middle-c", name: "Middle C", left: diatonic("F", 3), right: diatonic("C", 4) },
+  { id: "c", name: "C", left: diatonic("C", 3), right: diatonic("C", 4) },
+  { id: "g", name: "G", left: diatonic("G", 2), right: diatonic("G", 3) },
+  { id: "f", name: "F", left: diatonic("F", 2), right: diatonic("F", 3) },
+];
+
+/**
+ * How far outside the hands a note may fall, in white-key steps. `"any"` is
+ * the whole compass: reading, then moving, anywhere.
+ */
+export const REACHES = [0, 1, 2, "any"];
+
+/** @typedef {{left: [number, number], right: [number, number]}} Spans */
+
+/**
+ * The two hands' spans for a position, moved by whole octaves. A position is
+ * a shape starting on a note, and the same shape an octave up is the same
+ * position — which covers the keyboard without bringing the limits back.
+ * @param {string} id
+ * @param {number} octave
+ * @returns {Spans | null} null for an id that is not a position
+ */
+export function positionSpans(id, octave) {
+  const p = POSITIONS.find((q) => q.id === id);
+  if (!p) return null;
+  const at = (lo) => /** @type {[number, number]} */ ([lo + 7 * octave, lo + 7 * octave + 4]);
+  return { left: at(p.left), right: at(p.right) };
+}
+
+/**
+ * The octaves a position can be moved by and keep every finger on the drill's
+ * compass, ascending. There is no drawing a hand that is half off the page.
+ * @param {string} id
+ * @returns {number[]}
+ */
+export function positionOctaves(id) {
+  const notes = everyNote();
+  const lo = notes[0];
+  const hi = notes.at(-1);
+  const out = [];
+  for (let octave = -3; octave <= 3; octave++) {
+    const spans = positionSpans(id, octave);
+    if (spans && spans.left[0] >= lo && spans.right[1] <= hi) out.push(octave);
+  }
+  return out;
+}
+
+/**
+ * The lowest and highest note a position's hands cover, for naming an octave
+ * by what it gives you.
+ * @param {Spans} spans
+ * @returns {string} e.g. "F3–G4"
+ */
+export function spansLabel(spans) {
+  return `${label(spans.left[0])}–${label(spans.right[1])}`;
+}
+
+/**
+ * How many steps a note lies outside a span; zero inside it.
+ * @param {number} dn
+ * @param {[number, number]} span
+ */
+function stepsOutside(dn, [lo, hi]) {
+  return dn < lo ? lo - dn : dn > hi ? dn - hi : 0;
+}
+
+/**
+ * The notes in play for a position: everything within `reach` steps of
+ * either hand, on the compass, ascending. A union of spans rather than a
+ * contiguous clip, which is the one thing the pitch limits could never say.
+ * @param {Spans} spans
+ * @param {number | "any"} reach
+ * @returns {number[]}
+ */
+export function positionNotes(spans, reach) {
+  if (reach === "any") return everyNote();
+  return everyNote().filter(
+    (dn) => stepsOutside(dn, spans.left) <= reach || stepsOutside(dn, spans.right) <= reach,
+  );
+}
+
+/**
+ * Which hand a note belongs to: every hand whose span holds it, else the
+ * nearer one, else both. So C4 in middle C position is both thumbs, and in C
+ * position A3 is the left hand's stretch and H3 the right's.
+ * @param {number} dn
+ * @param {Spans} spans
+ * @returns {("left" | "right")[]}
+ */
+export function handsFor(dn, spans) {
+  const left = stepsOutside(dn, spans.left);
+  const right = stepsOutside(dn, spans.right);
+  if (left === right) return ["left", "right"];
+  return left < right ? ["left"] : ["right"];
+}
+
+/**
+ * The finger over each key a position covers: the right hand counts up from
+ * its thumb, the left hand down to its own. A key both thumbs share is 1 once.
+ * @param {Spans} spans
+ * @returns {Map<number, number>}
+ */
+export function fingers(spans) {
+  const out = new Map();
+  for (let i = 0; i < 5; i++) {
+    out.set(spans.left[1] - i, i + 1);
+    out.set(spans.right[0] + i, i + 1);
+  }
+  return out;
+}
+
+/**
+ * The staff a hand reads: whichever draws its whole span with fewer ledger
+ * lines, and on a tie the one its middle note belongs to.
+ *
+ * A hand's notes are written together, so the staff is the hand's and not
+ * each note's. In F position the right hand's F3 to C4 all sit on the bass
+ * staff, and its C4 is the ledger line above that staff — writing it under an
+ * empty treble staff instead is a page no one would engrave.
+ *
+ * @param {[number, number]} span
+ * @returns {"treble" | "bass"}
+ */
+export function handStaff([lo, hi]) {
+  /** @param {typeof CLEFS.treble} clef */
+  const ledgers = (clef) => Math.ceil(Math.max(0, clef.bottomLine - lo, hi - clef.topLine) / 2);
+  const treble = ledgers(CLEFS.treble);
+  const bass = ledgers(CLEFS.bass);
+  if (treble !== bass) return treble < bass ? "treble" : "bass";
+  return /** @type {"treble" | "bass"} */ (clefFor((lo + hi) / 2));
+}
+
+/**
+ * The staves a note may be written on in a position: the staff of every hand
+ * that plays it, where that staff can draw it within the ledger lines the
+ * drill offers. So C4 in middle C position is either staff, one thumb each,
+ * and in C position — the right thumb alone — only the treble; A3 there, the
+ * left hand's stretch, goes over the bass staff and H3 under the treble. A
+ * note reached for from so far away that its hand's staff cannot draw it goes
+ * where it would with no hands at all.
+ *
+ * @param {number} dn
+ * @param {Spans} spans
+ * @returns {string[]} the plain staff first when it is one of them
+ */
+export function positionStaves(dn, spans) {
+  const own = clefFor(dn);
+  const staves = [...new Set(handsFor(dn, spans).map((hand) => handStaff(spans[hand])))]
+    .filter((name) => rangeFor(CLEFS[name], MAX_LEDGERS).includes(dn))
+    .sort((a, b) => (a === own ? -1 : b === own ? 1 : 0));
+  return staves.length > 0 ? staves : [own];
+}
+
+/**
+ * Which staff to draw a note on this time, in a position: one of
+ * `positionStaves`, a coin flip where there are two.
+ * @param {number} dn
+ * @param {Spans} spans
+ * @param {() => number} [rand]
+ * @returns {string}
+ */
+export function positionStaffFor(dn, spans, rand = Math.random) {
+  const staves = positionStaves(dn, spans);
+  return staves.length > 1 && rand() < 0.5 ? staves[1] : staves[0];
+}
+
 /**
  * The two ways of answering, which are two different skills and so two
  * separate decks.

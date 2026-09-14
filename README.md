@@ -56,24 +56,52 @@ mappings carries a real switching cost. Changing deck starts a fresh session.
 
 ## What gets asked
 
-Three controls compose. `Clef` picks one or both. `Range` adds ledger lines
-either side of each staff, which sets how far the drill can reach at all.
-`Lowest` and `Highest` clip that by pitch — early on, `Lowest: C4` is most of
-what you want.
+Each deck asks its own question, so each has its own controls, and changing
+them on one leaves the other alone.
+
+**Playing: which position.** `Position` is where your hands sit — two
+five-finger spans, one per hand, the four a method book teaches:
+
+| | left hand | right hand |
+| --- | --- | --- |
+| Middle C | F3–C4 | C4–G4, the thumbs sharing C4 |
+| C | C3–G3 | C4–G4 |
+| G | G2–D3 | G3–D4 |
+| F | F2–C3 | F3–C4 |
+
+`Octave` moves the same shape up or down, and each choice is named by the
+notes it covers. `Reach` is how far outside the hands a note may fall: `Under
+the fingers` is reading with no travel, `1 step` and `2 steps` a stretch or a
+small shift, `Anywhere` the whole keyboard. C, G and F position leave two
+notes between the hands; under the fingers they are skipped, and one step of
+reach brings them in.
+
+Times at different reach settings are not comparable — past the fingers, they
+have moving your hand in them — and the drill cannot see whether a hand moved
+or which finger played. It chooses what to ask; it does not watch what you
+did.
+
+`Custom`, at the end of the `Position` list, gives the playing deck the four
+controls below instead, with limits of its own.
+
+**Naming: which staff, and how far past it.** Three controls compose. `Clef`
+picks one or both. `Ledger lines` adds lines either side of each staff, which
+sets how far the drill can reach at all. `Lowest` and `Highest` clip that by
+pitch — early on, `Lowest: C4` is most of what you want.
 
 The limits offer only the notes the other two settings can draw: E2–A5 with
 one ledger line, C2–C6 with two, G2–F5 with none (and a gap in the middle,
-since neither staff reaches A3–E4 unaided). Change the clef or the range and
-the limits follow as closely as the new set allows.
-
-`Line` sets how many notes are on the staff at once, one to four; three by
-default. Reading is mostly reading from the note before, a third up, a step
-down, and a note shown on its own never has one. `One note` is the drill as it
-always was.
+since neither staff reaches A3–E4 unaided). Change the clef or the ledger
+lines and the limits follow as closely as the new set allows.
 
 They can contradict each other without saying so: both clefs with nothing
 below C4 is every note at or above middle C, all of them on the treble staff,
 which leaves the bass staff empty and looks like a broken clef setting.
+
+`Line`, on both decks, sets how many notes are on the staff at once, one to
+four; three by default. Reading is mostly reading from the note before, a
+third up, a step down, and a note shown on its own never has one. `One note`
+is the drill as it always was.
 
 ## Answering
 
@@ -178,6 +206,8 @@ obvious:
   a note that was asked and answered wrongly shows `0%` and no time. `×n` is
   how many times it came up — a couple of tries makes a rough median, so the
   longer spans hold the real numbers.
+- **The session line splits the median by hand** in a position — a note both
+  thumbs share counts for both — and at middle C otherwise.
 - **Faded rows are notes the range no longer asks for.** A span keeps what you
   practised over it, so narrowing the range leaves rows the drill will not
   come back to — and, being the ones you had least practice at, they sort to
@@ -193,8 +223,10 @@ obvious:
 ## Cheat sheet
 
 The row under both columns shows the notes in play, named, on one grand staff;
-on the playing deck it adds the same range on a keyboard. The toggle is
-remembered.
+on the playing deck it adds the same range on a keyboard. In a position the
+keys under your hands are numbered with their fingers, 1 at each thumb, and
+the keys in reach are tinted — that is the one place the drill says where to
+put your hands. The toggle is remembered.
 
 Middle C appears twice, in one column: piano music writes it either below the
 treble staff or above the bass, depending on which hand takes it, and both are

@@ -954,6 +954,19 @@ main {
   fill: #ecd9b4;
 }
 
+/* Under a finger in the hand position: a shade deeper than in reach, so the
+   two hands stand out of what a stretch gets you. */
+.key.is-in-range.is-under-hand {
+  fill: #dfc08a;
+}
+
+.key-finger {
+  fill: #6d5b46;
+  font-family: var(--sans);
+  font-size: 8px;
+  text-anchor: middle;
+}
+
 .key.is-marked {
   fill: var(--ink-wrong);
 }

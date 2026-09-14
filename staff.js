@@ -16,8 +16,8 @@ export const GLYPH = {
 export const NOTEHEAD_WIDTH = 16.88;
 
 import {
-  BOTH_CLEFS, CLEFS, MIDDLE_C_Y, clefFor, diatonic, everyNote, fromDiatonic, grandY, label,
-  sharedNotes, systemLines,
+  BOTH_CLEFS, CLEFS, MIDDLE_C_Y, clefFor, diatonic, everyNote, fingers, fromDiatonic, grandY,
+  label, sharedNotes, systemLines,
 } from "./notes.js";
 
 const LINE_THICKNESS = 1.3; // Bravura engravingDefaults, in staff-space/10
@@ -384,7 +384,15 @@ export function noteXs(count) {
  *   the staves alone the clefs' reaches do not meet.
  * @returns {SVGSVGElement}
  */
-export function grandScale(dns, inRange = dns, clefNames = BOTH_CLEFS, ledgers = 0) {
+export function grandScale(dns, inRange = dns, clefNames = BOTH_CLEFS, ledgers = 0, spellings = null) {
+  const shared = new Set(sharedNotes(clefNames, ledgers));
+  /** Every staff a note is written on here, the first the one it is labelled under. */
+  const spell =
+    spellings ??
+    ((dn) => {
+      const own = clefFor(dn, clefNames);
+      return shared.has(dn) ? [own, own === "treble" ? "bass" : "treble"] : [own];
+    });
   const svg = /** @type {SVGSVGElement} */ (
     el("svg", {
       class: "stave",
@@ -397,7 +405,7 @@ export function grandScale(dns, inRange = dns, clefNames = BOTH_CLEFS, ledgers =
     })
   );
 
-  const ys = dns.map((dn) => grandY(dn, clefNames));
+  const ys = dns.map((dn) => grandY(dn, [spell(dn)[0]]));
   const box = systemBox(ys, clefNames);
   // Room under the lowest of everything for the row of note names.
   const labelY = box.bottom + 12;
@@ -410,7 +418,7 @@ export function grandScale(dns, inRange = dns, clefNames = BOTH_CLEFS, ledgers =
     const x = xs[i];
     const y = ys[i];
     const out = playing.has(dn) ? "" : " is-out";
-    for (const ly of ledgerLines(y, clefFor(dn, clefNames))) {
+    for (const ly of ledgerLines(y, spell(dn)[0])) {
       svg.appendChild(
         line(
           ly,
@@ -441,10 +449,9 @@ export function grandScale(dns, inRange = dns, clefNames = BOTH_CLEFS, ledgers =
   // only leaves a staff's own ledger lines unused — lines you will certainly
   // meet — and makes the gap between the staves read as a mistake rather than
   // as the place the two frames join. Both, in one column, under one name.
-  for (const dn of sharedNotes(clefNames, ledgers)) {
-    const i = dns.indexOf(dn);
-    if (i === -1) continue;
-    const other = clefFor(dn, clefNames) === "treble" ? "bass" : "treble";
+  dns.forEach((dn, i) => {
+    const other = spell(dn)[1];
+    if (!other) return;
     const x = xs[i];
     const y = grandY(dn, [other]);
     const out = playing.has(dn) ? "" : " is-out";
@@ -466,7 +473,7 @@ export function grandScale(dns, inRange = dns, clefNames = BOTH_CLEFS, ledgers =
         class: "notehead" + out,
       }),
     );
-  }
+  });
 
   return svg;
 }
@@ -478,6 +485,7 @@ const KEY_H = 72;
 const BLACK_W = 8;
 const BLACK_H = 45;
 const KEY_LABEL_Y = 85;
+const KEY_FINGER_Y = 57;
 
 /** Letters with a black key immediately above them. */
 const BLACK_ABOVE = new Set(["C", "D", "F", "G", "A"]);
@@ -502,10 +510,15 @@ export function hasBlackKeyAbove(dn) {
  * that work instead: the black keys give the pattern you actually navigate
  * by, every C is named, middle C carries a dot, and one key can be called out.
  *
- * @param {{marked?: number | null, inRange?: number[]}} [opts]
+ * Given a hand position, the keys under the hands carry their finger
+ * numbers, 1 at each thumb. Keys in reach are tinted like any key in play, so
+ * what is under a finger and what needs a stretch read apart.
+ *
+ * @param {{marked?: number | null, inRange?: number[],
+ *   hands?: import("./notes.js").Spans | null}} [opts]
  * @returns {SVGSVGElement}
  */
-export function keyMap({ marked = null, inRange = [] } = {}) {
+export function keyMap({ marked = null, inRange = [], hands = null } = {}) {
   const notes = everyNote();
   const width = notes.length * KEY_W;
   const svg = /** @type {SVGSVGElement} */ (
@@ -520,10 +533,12 @@ export function keyMap({ marked = null, inRange = [] } = {}) {
     })
   );
   const lit = new Set(inRange);
+  const fingered = hands ? fingers(hands) : new Map();
 
   notes.forEach((dn, i) => {
     const classes = ["key"];
     if (lit.has(dn)) classes.push("is-in-range");
+    if (fingered.has(dn)) classes.push("is-under-hand");
     if (dn === marked) classes.push("is-marked");
     svg.appendChild(
       el("rect", { x: i * KEY_W, y: 0, width: KEY_W, height: KEY_H, class: classes.join(" ") }),
@@ -548,6 +563,12 @@ export function keyMap({ marked = null, inRange = [] } = {}) {
     const middle = i * KEY_W + KEY_W / 2;
     if (dn === diatonic("C", 4)) {
       svg.appendChild(el("circle", { cx: middle, cy: KEY_H - 9, r: 2.2, class: "key-dot" }));
+    }
+    if (fingered.has(dn)) {
+      // Below the black keys and above middle C's dot.
+      const finger = el("text", { x: middle, y: KEY_FINGER_Y, class: "key-finger" });
+      finger.textContent = String(fingered.get(dn));
+      svg.appendChild(finger);
     }
     if (fromDiatonic(dn).letter !== "C" && dn !== marked) return;
     const text = el("text", {

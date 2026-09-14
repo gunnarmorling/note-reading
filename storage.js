@@ -2,7 +2,7 @@
 // for a few dozen cards, and it needs no server.
 
 import { newCard, decay } from "./scheduler.js";
-import { everyNote } from "./notes.js";
+import { POSITIONS, REACHES, everyNote, positionOctaves } from "./notes.js";
 import { DEFAULT_SEQUENCE, SEQUENCE_LENGTHS } from "./sequence.js";
 
 // One roster, then three keys per player: the scheduler's cards, the
@@ -407,49 +407,75 @@ export function importAll(data) {
 // --- settings -------------------------------------------------------------
 
 /**
- * @returns {{clefs: string, ledgers: number, cheat: boolean, tuningCents: number,
- *   lowest: number, highest: number, sequence: number}}
+ * @typedef {{clefs: string, ledgers: number, lowest: number, highest: number}} Limits
+ * @typedef {Limits & {position: string, octave: number, reach: number | "any"}} PlayedSettings
+ * @typedef {{typed: Limits, played: PlayedSettings, cheat: boolean, span: string,
+ *   sound: boolean, tuningCents: number, sequence: number}} Settings
  */
-export function loadSettings() {
+
+/**
+ * Settings from whatever was stored, each field checked on its own so one bad
+ * value costs that value and not the lot.
+ *
+ * Which notes are in play is per deck: the naming deck keeps clef and limits,
+ * the playing deck a hand position and how far past it, with the same four
+ * limits kept behind "custom". Settings from before that were one set of
+ * limits for both, and are copied into each — the playing deck starting in
+ * custom with them, so nothing moves under a returning player. A new player's
+ * playing deck starts with every note under a finger in middle C position.
+ *
+ * @param {any} p the parsed stored object, or null for none
+ * @returns {Settings}
+ */
+export function parseSettings(p) {
   const notes = everyNote();
-  const lowest = notes[0];
-  const highest = notes[notes.length - 1];
-  const fallback = {
-    clefs: "both",
-    ledgers: 0,
-    cheat: false,
-    /** Which span of the record the panel is showing. */
-    span: "session",
-    sound: false,
-    tuningCents: 0,
-    lowest,
-    highest,
-    /** How many notes a line holds. */
-    sequence: DEFAULT_SEQUENCE,
-  };
   /** @param {unknown} v @param {number} dflt */
-  const pitch = (v, dflt) => (notes.includes(/** @type {number} */ (v)) ? v : dflt);
-  try {
-    const raw = localStorage.getItem(key(activeId(), "settings"));
-    if (!raw) return fallback;
-    const p = JSON.parse(raw);
-    return {
-      clefs: ["treble", "bass", "both"].includes(p.clefs) ? p.clefs : fallback.clefs,
-      ledgers: [0, 1, 2].includes(p.ledgers) ? p.ledgers : fallback.ledgers,
-      cheat: p.cheat === true,
-      span: ["session", "today", "week", "month"].includes(p.span) ? p.span : fallback.span,
-      sound: p.sound === true,
-      // Clamped: a piano two whole tones out is a misdetection, not a tuning.
-      tuningCents: Number.isFinite(p.tuningCents)
-        ? Math.max(-200, Math.min(200, Math.round(p.tuningCents)))
-        : fallback.tuningCents,
-      lowest: pitch(p.lowest, lowest),
-      highest: pitch(p.highest, highest),
-      sequence: SEQUENCE_LENGTHS.includes(p.sequence) ? p.sequence : fallback.sequence,
-    };
-  } catch {
-    return fallback;
-  }
+  const pitch = (v, dflt) => (notes.includes(/** @type {number} */ (v)) ? /** @type {number} */ (v) : dflt);
+  /** @param {any} q @returns {Limits} */
+  const limits = (q) => ({
+    clefs: ["treble", "bass", "both"].includes(q?.clefs) ? q.clefs : "both",
+    ledgers: [0, 1, 2].includes(q?.ledgers) ? q.ledgers : 0,
+    lowest: pitch(q?.lowest, notes[0]),
+    highest: pitch(q?.highest, notes.at(-1)),
+  });
+
+  const legacy = p != null && typeof p.typed !== "object" && typeof p.played !== "object";
+  const played = legacy ? { ...p, position: "custom" } : p?.played;
+  const position = ["custom", ...POSITIONS.map((q) => q.id)].includes(played?.position)
+    ? played.position
+    : "middle-c";
+
+  return {
+    typed: limits(legacy ? p : p?.typed),
+    played: {
+      ...limits(played),
+      position,
+      // Custom keeps the octave of the position it was chosen from, for going back.
+      octave: (
+        position === "custom"
+          ? Number.isInteger(played?.octave) && Math.abs(played.octave) <= 3
+          : positionOctaves(position).includes(played?.octave)
+      )
+        ? played.octave
+        : 0,
+      reach: REACHES.includes(played?.reach) ? played.reach : 0,
+    },
+    cheat: p?.cheat === true,
+    /** Which span of the record the panel is showing. */
+    span: ["session", "today", "week", "month"].includes(p?.span) ? p.span : "session",
+    sound: p?.sound === true,
+    // Clamped: a piano two whole tones out is a misdetection, not a tuning.
+    tuningCents: Number.isFinite(p?.tuningCents)
+      ? Math.max(-200, Math.min(200, Math.round(p.tuningCents)))
+      : 0,
+    /** How many notes a line holds. */
+    sequence: SEQUENCE_LENGTHS.includes(p?.sequence) ? p.sequence : DEFAULT_SEQUENCE,
+  };
+}
+
+/** @returns {Settings} */
+export function loadSettings() {
+  return parseSettings(read(key(activeId(), "settings"), null));
 }
 
 /** @param {ReturnType<typeof loadSettings>} s */

@@ -37,8 +37,8 @@ right, the cheat sheet downstairs at full width.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                             │  CLEF   RANGE        LOW  HIGH LINE           │
-│ NOTE READING [Name▾][Play▾] │ [Both] [One ledger] [C4] [A5] [Three] Gunnar▾ │
+│                             │  POSITION   OCTAVE  REACH      LINE           │
+│ NOTE READING [Name▾][Play▾] │ [Middle C] [F3–G4] [Fingers▾] [Three] Gunnar▾ │
 └─────────────────────────────────────────────────────────────────────────────┘
    ┌──────────────────────────┐      ┌──────────────────────────────┐
    │                          │      │ SESSION │ TODAY │ 7D │ 30D   │
@@ -67,6 +67,12 @@ hairline rule — what the drill asks for, left to right in the order the
 settings compose. Each field's label sits above its control, which is what
 lets one bar hold the lot; it wraps to a second line by itself when the window
 cannot.
+
+**Each deck has its own fields.** Naming shows `Clef`, `Ledger lines`,
+`Lowest` and `Highest`; playing shows `Position`, `Octave` and `Reach`, or in
+`Custom` its own copy of the naming deck's four. They are one set of selects
+in the page with the unused ones hidden (`paintControls`), so there is one
+change handler, and it writes into the settings of the deck on show.
 
 **Playing is a split button.** The deck is the button, and its caret opens
 what it is fed by — the MIDI keyboard or the microphone, as two selectable
@@ -234,6 +240,64 @@ descending sixth into C4 is slow. And a key setting — the drill is already C
 major and A minor, and anything else needs accidentals `notes.js` and
 `staff.js` do not have.
 
+## Hand positions
+
+One set of controls used to serve two decks that want different questions
+answered. Naming asks *what do I have to read* — which staff, how far past it —
+and clef and limits say that. Playing also asks *what do I have to reach*,
+which is a keyboard question, and the answer every beginner has been taught is
+a position. So the playing deck chooses by one.
+
+A position is two five-finger spans, given in `notes.js` by each hand's lowest
+note (`POSITIONS`): middle C, C, G and F, the method-book four. The same shape
+an octave away is the same position, so `positionOctaves` offers every octave
+that keeps both hands on the compass rather than the limits being brought back
+as an escape hatch. `Reach` adds notes within so many white-key steps of
+either hand.
+
+**The notes in play are a union of spans**, not a contiguous clip
+(`positionNotes`). That is the one real change to the model: only middle C
+position is contiguous, and the other three leave two notes between the hands
+that no pair of limits could express. One step of reach fills them from both
+sides, so they are skipped under the fingers and practised a step out, rather
+than excluded for ever.
+
+**A position is always the grand staff**, and each hand reads one staff of it
+— whichever draws its span with fewer ledger lines (`handStaff`). A note is
+written on the staff of a hand that plays it (`positionStaves`), and is a coin
+flip only where both hands play it. So C4 goes on either staff in middle C
+position, one thumb each; under the treble only in C position, where it is
+the right thumb alone; and over the bass only in F position, where the right
+hand's F3 to C4 all sit on the bass staff and C4 under an empty treble staff
+is a page nobody would engrave. The staves' plain overlap, which decides this
+off a position, would have flipped C4 in all four. G position's right hand,
+G3 to D4, lands on the bass staff by the same count — two ledger lines at
+most there, three under the treble. A note reached for from so far that its
+hand's staff cannot draw it goes where it would with no hands. The cheat sheet
+writes each note on the same staves the drill may.
+
+**Where the hands go is said on the cheat sheet** and nowhere else: the keys
+under them numbered with their fingers, 1 at each thumb (`fingers`), the keys
+in reach tinted. A marker on a trial saying *this one needs a shift* would cue
+exactly what the notation is supposed to tell the reader, in the middle of the
+measurement.
+
+**The session line splits by hand**, not at middle C. `handsFor` gives the
+hand whose span holds a note, else the nearer, else both, so C4 in middle C
+position counts toward both medians and A3 in C position toward the left.
+Changing position does not end a session, just as changing the clef does not,
+so a session that crossed one attributes its earlier answers to the hands of
+the position now in play. Recording the position with each answer would fix
+that, and is a change to the record this does not need.
+
+What it cannot do: see whether a hand moved — it constrains what is asked, not
+what you did, and the distance split in the record is the measurement half —
+or know which finger played a note, which matters and which neither MIDI nor a
+microphone can tell. Reach above zero puts travel back into the latencies on
+purpose, so times at different reach settings are not comparable, as medians
+from different ranges were never. The aim stays 1.5 seconds either way until
+the recorded distances say how much of a playing latency is travel.
+
 ## The grand staff
 
 With both clefs in play, both staves are drawn at all times, braced together,
@@ -313,13 +377,20 @@ bytes instead of rewriting every session ever played.
 ```
 sightread.players.v1          { active, players: [{ id, name }] }
 sightread.p.<id>.cards.v1     the scheduler's view: one card per deck and note
-sightread.p.<id>.settings.v1  clef, range, limits, tuning offset, panels
+sightread.p.<id>.settings.v1  per deck: clef, ledgers, limits, and a position;
+                              tuning offset, line length, panels
 sightread.p.<id>.sessions.v1  sittings that have ended
 sightread.p.<id>.current.v1   the sitting in progress
 ```
 
 Each player has their own everything: two people sharing a browser should not
 share range limits, and they certainly should not share a record.
+
+Settings keep one set of note choices per deck, `typed` and `played`, since
+the two decks ask different questions. Settings from before that held one set
+for both; `parseSettings` copies it into each and starts the playing deck in
+`Custom` with it, so nothing moves under a returning player. A new player's
+playing deck starts in middle C position with every note under a finger.
 
 A **session** starts when you arrive at the page, and ends when you arrive
 again, when you change deck, or after half an hour of silence. The one in
@@ -441,7 +512,9 @@ timed shows one and not the other.
 The session line reports a median for each half of the system — at and above
 middle C, and below it — as well as the combined one. With both staves on
 screen there is no clef to attribute a note to, but the hands still divide
-about there, and one median for the pair hides which of them is dragging.
+about there, and one median for the pair hides which of them is dragging. In a
+hand position the hands are declared rather than guessed, and the split is by
+them (see [Hand positions](#hand-positions)).
 
 A row whose note is outside the current limits is faded, not dropped: the
 record keeps what a span recorded, and the notes you practised before
@@ -737,7 +810,7 @@ note you may well know.
 node tests/run.js
 ```
 
-328 assertions and a boot test, in a second or two. The same
+426 assertions and a boot test, in a second or two. The same
 assertions run in a browser at `/tests.html`, which is a reporter around the
 same module.
 
@@ -752,7 +825,7 @@ runs is node's own runtime plus five files in `tests/`:
 | `dom-stub.js` | ~50 lines: an element that takes attributes, children and text. All the assertions need, because `staff.js` builds SVG. |
 | `browser-stub.js` | the whole fiction — elements with classes and datasets, a document, localStorage, a clock, frame and timer queues, an AudioContext that records what it was asked to sound. For booting the app. |
 | `suite.js` | imports every module (the syntax check), then runs the assertions. |
-| `smoke.js` | boots `app.js` against the fiction, then answers two lines, misses a note in a third, and checks the record and the timing follow. |
+| `smoke.js` | boots `app.js` against the fiction, then answers two lines, misses a note in a third, and checks the record and the timing follow; then moves between positions, Custom and the naming deck and checks each keeps its own. |
 | `run.js` | runs the two suites, each in its own process. |
 
 The modules are importable in Node with no stub at all, which is worth
@@ -762,7 +835,7 @@ stubs are needed only when something is *called*.
 
 What the assertions cover: the pitch model and every staff-geometry invariant
 (one position per pitch, even spacing in each clef setting, the clefs'
-outlines inside the view), the candidate sets and the pitch limits, the
+outlines inside the view), the candidate sets and the pitch limits, hand positions and per-deck settings, the
 card-id migrations, the scheduler's weighting and its error term, how a line
 is chosen and ordered and drawn, accuracy
 counting, untimed answers, the history windows and their comparisons, and the

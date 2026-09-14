@@ -1,6 +1,7 @@
 import {
-  LETTERS, candidateIds, cardId, cardMode, cardPitch, diatonic, fromDiatonic, isUpper, label,
-  nearestWithLetter, notesFor, staffFor, toMidi,
+  BOTH_CLEFS, LETTERS, POSITIONS, candidateIds, cardId, cardMode, cardPitch, diatonic, fromDiatonic,
+  handsFor, isUpper, label, nearestWithLetter, notesFor, positionNotes, positionOctaves,
+  positionSpans, positionStaffFor, positionStaves, spansLabel, staffFor, toMidi,
 } from "./notes.js";
 
 import { TARGET_MS, isTimed, median, record } from "./scheduler.js";
@@ -27,7 +28,12 @@ function halfFor(dn) {
 }
 
 /** How each half is named in the session line. */
-const HALF_NAMES = { upper: "at and above middle C", lower: "below middle C" };
+const HALF_NAMES = {
+  upper: "at and above middle C",
+  lower: "below middle C",
+  left: "left hand",
+  right: "right hand",
+};
 
 const state = {
   cards: store.applyDecay(persisted.cards, persisted.lastSeenIso),
@@ -113,6 +119,15 @@ function collectElements() {
     breakdown: need("breakdown"),
     breakdownKey: need("breakdown-key"),
     midiStatus: need("midi-status"),
+    position: /** @type {HTMLSelectElement} */ (need("position")),
+    octave: /** @type {HTMLSelectElement} */ (need("octave")),
+    reach: /** @type {HTMLSelectElement} */ (need("reach")),
+    fields: Object.fromEntries(
+      ["position", "octave", "reach", "clefs", "ledgers", "lowest", "highest"].map((f) => [
+        f,
+        need("field-" + f),
+      ]),
+    ),
     clefs: /** @type {HTMLSelectElement} */ (need("clefs")),
     ledgers: /** @type {HTMLSelectElement} */ (need("ledgers")),
     lowest: /** @type {HTMLSelectElement} */ (need("lowest")),
@@ -173,11 +188,50 @@ function collectElements() {
 // --- candidate set --------------------------------------------------------
 
 /**
+ * What decides the notes on the deck on show. The naming deck asks what you
+ * have to read, the playing deck what you have to reach, so each keeps its
+ * own — and switching decks leaves the other's alone.
+ */
+function deckSettings() {
+  return state.mode === "played" ? state.settings.played : state.settings.typed;
+}
+
+/** @param {object} changes */
+function setDeckSettings(changes) {
+  const deck = state.mode === "played" ? "played" : "typed";
+  state.settings = { ...state.settings, [deck]: { ...state.settings[deck], ...changes } };
+}
+
+/**
+ * The hands' spans when the notes come from a position, and null when they
+ * come from clef and limits: on the naming deck, or in Custom.
+ * @returns {import("./notes.js").Spans | null}
+ */
+function positionInPlay() {
+  if (state.mode !== "played") return null;
+  const { position, octave } = state.settings.played;
+  return positionSpans(position, octave);
+}
+
+/**
  * The clefs currently in play, bass first — the order the notes ascend in,
- * which is the order to learn them in and the order to list them in.
+ * which is the order to learn them in and the order to list them in. A
+ * position is two hands, so it is always the grand staff.
  */
 function clefNames() {
-  return state.settings.clefs === "both" ? ["bass", "treble"] : [state.settings.clefs];
+  if (positionInPlay()) return BOTH_CLEFS;
+  const { clefs } = deckSettings();
+  return clefs === "both" ? ["bass", "treble"] : [clefs];
+}
+
+/**
+ * Which staff to draw a note on. In a position that is the staff of the hand
+ * playing it, so a note goes on either only where both hands play it.
+ * @param {number} dn
+ */
+function staffOf(dn) {
+  const spans = positionInPlay();
+  return spans ? positionStaffFor(dn, spans) : staffFor(dn, clefNames(), deckSettings().ledgers);
 }
 
 /**
@@ -207,6 +261,8 @@ function setMode(mode) {
   state.session = history.newSession(Date.now());
 
   paintDeck();
+  paintControls();
+  fitStaff();
   paintRecord();
   paintCheatSheet();
   nextTrial();
@@ -379,13 +435,19 @@ function wireMenus() {
   paintMenuState();
 }
 
-/** Every note the clef and ledger settings can draw, whatever the limits. */
+/**
+ * Every note the clef and ledger settings can draw, whatever the limits — or,
+ * for a position, the notes it puts in play, which have no limits to clip.
+ */
 function availableNotes() {
-  return notesFor(clefNames(), state.settings.ledgers);
+  const spans = positionInPlay();
+  if (spans) return positionNotes(spans, state.settings.played.reach);
+  return notesFor(clefNames(), deckSettings().ledgers);
 }
 
 function eligibleIds() {
-  const { ledgers, lowest, highest } = state.settings;
+  if (positionInPlay()) return availableNotes().map((dn) => cardId(dn, state.mode));
+  const { ledgers, lowest, highest } = deckSettings();
   return candidateIds(clefNames(), ledgers, lowest, highest, state.mode);
 }
 
@@ -423,7 +485,7 @@ function nextTrial() {
   }
 
   state.line = chooseLine(state.cards, ids, state.trial, state.settings.sequence).map(cardPitch);
-  const staves = state.line.map((dn) => staffFor(dn, clefNames(), state.settings.ledgers));
+  const staves = state.line.map(staffOf);
   debugLog("line", { notes: state.line.map(label), staves });
   state.drawn = renderLine(ui.svg, state.line, clefNames(), staves);
   state.retrying = false;
@@ -934,7 +996,9 @@ function saveDebug() {
   state.debug = null;
   paintDebug();
   if (!d || !taken) return;
-  const { tuningCents, clefs, ledgers, lowest, highest, sequence } = state.settings;
+  const { tuningCents, sequence } = state.settings;
+  const deck = deckSettings();
+  const spans = positionInPlay();
   const log = {
     format: "note-reading-debug/1",
     started: d.startedIso,
@@ -945,7 +1009,14 @@ function saveDebug() {
     window: audio.WINDOW,
     device: ui.micStatus.textContent,
     userAgent: navigator.userAgent,
-    settings: { mode: state.mode, tuningCents, clefs, ledgers, lowest: label(lowest), highest: label(highest), sequence },
+    settings: {
+      mode: state.mode,
+      tuningCents,
+      ...(spans
+        ? { position: state.settings.played.position, compass: spansLabel(spans), reach: state.settings.played.reach }
+        : { clefs: deck.clefs, ledgers: deck.ledgers, lowest: label(deck.lowest), highest: label(deck.highest) }),
+      sequence,
+    },
     frameColumns: ["now", "contextTime", "level", "bar", "flux"],
     frames: d.frames,
     events: d.events,
@@ -1278,8 +1349,10 @@ function paintCheatSheet() {
   // The count is drawn either way, so the row says what is in play while
   // still shut; the engraving only when there is someone to read it.
   const inRange = eligibleIds().map(cardPitch);
+  const spans = positionInPlay();
+  const named = spans ? `${positionName()} position · ` : "";
   ui.cheatCount.textContent = inRange.length
-    ? `${plural(inRange.length, "note")} in play`
+    ? `${named}${plural(inRange.length, "note")} in play`
     : "the clef and the limits don't overlap";
   if (!state.settings.cheat || inRange.length === 0) return;
 
@@ -1288,7 +1361,15 @@ function paintCheatSheet() {
   // of the engraving.
   const paper = document.createElement("div");
   paper.className = "sheet";
-  paper.appendChild(grandScale(availableNotes(), inRange, clefNames(), state.settings.ledgers));
+  paper.appendChild(
+    grandScale(
+      availableNotes(),
+      inRange,
+      clefNames(),
+      deckSettings().ledgers,
+      spans ? (dn) => positionStaves(dn, spans) : null,
+    ),
+  );
   const block = document.createElement("div");
   block.appendChild(paper);
   ui.cheatSheet.appendChild(block);
@@ -1300,10 +1381,15 @@ function paintCheatSheet() {
   if (state.mode !== "played") return;
   const keysCaption = document.createElement("p");
   keysCaption.className = "cheat-clef";
-  keysCaption.textContent = "The dot is middle C, the tinted keys are in play";
+  // Where the hands go is said here and nowhere else. A marker on the trial
+  // saying "this one needs a shift" would cue exactly what the notation is
+  // supposed to tell you, in the middle of the measurement.
+  keysCaption.textContent = spans
+    ? `${positionName()} position: the numbered keys are under your fingers, the tinted keys in reach`
+    : "The dot is middle C, the tinted keys are in play";
   const keysPaper = document.createElement("div");
   keysPaper.className = "sheet";
-  keysPaper.appendChild(keyMap({ inRange }));
+  keysPaper.appendChild(keyMap({ inRange, hands: spans }));
   const keysBlock = document.createElement("div");
   keysBlock.append(keysCaption, keysPaper);
   ui.cheatSheet.appendChild(keysBlock);
@@ -1336,10 +1422,19 @@ function sessionTallies() {
  * confined to one half of the system the split would restate the overall.
  */
 function sessionSplit() {
+  // In a position the hands are declared rather than guessed at middle C, and
+  // a note both thumbs share counts for both. The session can have begun in
+  // another position, since changing one does not end it; its earlier answers
+  // are then attributed to the hands of this one.
+  const spans = positionInPlay();
+  const order = spans ? ["left", "right"] : ["lower", "upper"];
   /** @type {Record<string, number[]>} */
-  const halves = { lower: [], upper: [] };
-  for (const [id, tally] of sessionTallies()) halves[halfFor(cardPitch(id))].push(...tally.ms);
-  const both = ["lower", "upper"].filter((half) => halves[half].length > 0);
+  const halves = Object.fromEntries(order.map((half) => [half, []]));
+  for (const [id, tally] of sessionTallies()) {
+    const dn = cardPitch(id);
+    for (const half of spans ? handsFor(dn, spans) : [halfFor(dn)]) halves[half].push(...tally.ms);
+  }
+  const both = order.filter((half) => halves[half].length > 0);
   return both.length > 1
     ? both.map((half) => `${secs(median(halves[half]))}s ${HALF_NAMES[half]}`).join(" · ")
     : "";
@@ -1448,7 +1543,8 @@ function paintRecord() {
     "a couple of tries makes a rough median, so the longer spans are where the real ones are. " +
     "Faded rows are notes the range no longer asks for. Open a note to split it by how far " +
     (state.mode === "played"
-      ? "the note before it was, in semitones — a stand-in for how far the hand moved."
+      ? "the note before it was, in semitones — a stand-in for how far the hand moved. " +
+        "Times from different reach settings are not comparable: past the hands, travel is in them."
       : "the note before it was, in staff steps — a stand-in for how far the eye jumped.");
   paintNoteRows(ui.breakdown, tallies);
 }
@@ -1661,13 +1757,14 @@ function bandRows(id, tally) {
  * really working over E2 to A5, and there was nothing on the page to say why.
  */
 function buildLimitOptions() {
-  const notes = availableNotes();
+  const deck = deckSettings();
+  const notes = notesFor(deck.clefs === "both" ? BOTH_CLEFS : [deck.clefs], deck.ledgers);
   if (notes.length === 0) return;
   const nearest = (want) =>
     notes.reduce((best, dn) => (Math.abs(dn - want) < Math.abs(best - want) ? dn : best), notes[0]);
-  const a = nearest(state.settings.lowest);
-  const b = nearest(state.settings.highest);
-  state.settings = { ...state.settings, lowest: Math.min(a, b), highest: Math.max(a, b) };
+  const a = nearest(deck.lowest);
+  const b = nearest(deck.highest);
+  setDeckSettings({ lowest: Math.min(a, b), highest: Math.max(a, b) });
 
   for (const select of [ui.lowest, ui.highest]) {
     select.replaceChildren();
@@ -1678,8 +1775,53 @@ function buildLimitOptions() {
       select.appendChild(option);
     }
   }
-  ui.lowest.value = String(state.settings.lowest);
-  ui.highest.value = String(state.settings.highest);
+  ui.lowest.value = String(deckSettings().lowest);
+  ui.highest.value = String(deckSettings().highest);
+}
+
+/** The position on show by its method-book name. */
+function positionName() {
+  return POSITIONS.find((p) => p.id === state.settings.played.position)?.name ?? "";
+}
+
+/**
+ * Fill the octave select with the octaves this position can be moved to,
+ * each named by the notes it covers — "F3–G4" says what you get, where "+1"
+ * would have you work it out.
+ */
+function buildOctaveOptions() {
+  const { position, octave } = state.settings.played;
+  ui.octave.replaceChildren();
+  for (const o of positionOctaves(position)) {
+    const option = document.createElement("option");
+    option.value = String(o);
+    option.textContent = spansLabel(/** @type {import("./notes.js").Spans} */ (positionSpans(position, o)));
+    ui.octave.appendChild(option);
+  }
+  ui.octave.value = String(octave);
+}
+
+/**
+ * Put the deck's own settings in the bar and show only the fields it uses:
+ * position, octave and reach on the playing deck, clef and limits on the
+ * naming deck and in Custom. One set of selects for both decks, so there is
+ * one change handler and one place the ids are wired.
+ */
+function paintControls() {
+  const deck = deckSettings();
+  const played = state.mode === "played";
+  const spans = positionInPlay();
+  ui.fields.position.hidden = !played;
+  ui.fields.octave.hidden = !spans;
+  ui.fields.reach.hidden = !spans;
+  for (const f of ["clefs", "ledgers", "lowest", "highest"]) ui.fields[f].hidden = Boolean(spans);
+
+  ui.position.value = state.settings.played.position;
+  ui.reach.value = String(state.settings.played.reach);
+  buildOctaveOptions();
+  ui.clefs.value = deck.clefs;
+  ui.ledgers.value = String(deck.ledgers);
+  buildLimitOptions();
 }
 
 // --- wiring ---------------------------------------------------------------
@@ -1726,34 +1868,49 @@ function init() {
 
   buildAnswerButtons();
 
-  ui.clefs.value = state.settings.clefs;
-  ui.ledgers.value = String(state.settings.ledgers);
   ui.sequence.value = String(state.settings.sequence);
-  buildLimitOptions();
+  paintControls();
   fitStaff();
   buildTabs();
 
+  // Changing position does not end the session, any more than changing the
+  // clef does: the record is per note, so it stays true, and the key text
+  // says times at different reach settings are not comparable.
   const onSettingChange = () => {
     const a = Number(ui.lowest.value);
     const b = Number(ui.highest.value);
-    state.settings = {
-      ...state.settings,
+    setDeckSettings({
       clefs: ui.clefs.value,
       ledgers: Number(ui.ledgers.value),
       // Taken in whichever order they were set, so picking a lowest above the
       // highest swaps them rather than emptying the drill.
       lowest: Math.min(a, b),
       highest: Math.max(a, b),
-      sequence: Number(ui.sequence.value),
-    };
-    buildLimitOptions();
+    });
+    if (state.mode === "played") {
+      const position = ui.position.value;
+      // Custom lists no octaves, so coming out of it the select says nothing.
+      const was = state.settings.played;
+      const octave = was.position === "custom" ? was.octave : Number(ui.octave.value);
+      state.settings.played = {
+        ...state.settings.played,
+        position,
+        // The octave select still lists the last position's octaves, and not
+        // every position has every one.
+        // Custom has no octave, and passing through it should not lose one.
+        octave: position === "custom" || positionOctaves(position).includes(octave) ? octave : 0,
+        reach: ui.reach.value === "any" ? "any" : Number(ui.reach.value),
+      };
+    }
+    state.settings = { ...state.settings, sequence: Number(ui.sequence.value) };
+    paintControls();
     fitStaff();
     store.saveSettings(state.settings);
     paintCheatSheet();
     paintRecord();
     nextTrial();
   };
-  for (const select of [ui.clefs, ui.ledgers, ui.lowest, ui.highest, ui.sequence]) {
+  for (const select of [ui.position, ui.octave, ui.reach, ui.clefs, ui.ledgers, ui.lowest, ui.highest, ui.sequence]) {
     select.addEventListener("change", onSettingChange);
   }
 

@@ -298,6 +298,94 @@ const answered = stored();
     bands.map((b) => `${b.key}:${b.timed}/${b.missed}`).join(" "));
 }
 
+// The playing deck chooses by hand position, the naming deck by clef and
+// limits, and neither disturbs the other's.
+{
+  const set = (id, value) => {
+    const s = dom.el(id);
+    s.value = value;
+    s.dispatch("change");
+    dom.flushFrames();
+  };
+  const shown = (f) => !dom.el("field-" + f).hidden;
+  // Every notehead is a note in play, on a staff the position writes it on.
+  const lineIn = (spans, reach) => heads().length > 0 && heads().every((h) => {
+    const y = Number(h.getAttribute("transform").split(" ")[1].replace(")", ""));
+    return notes.positionNotes(spans, reach).some((d) =>
+      notes.positionStaves(d, spans).some((staff) => Math.abs(notes.grandY(d, [staff]) - y) < 0.01));
+  });
+  const middle = notes.positionSpans("middle-c", 0);
+
+  check("the playing deck shows position, octave and reach",
+    shown("position") && shown("octave") && shown("reach"));
+  check("and hides clef and limits", !shown("clefs") && !shown("ledgers") && !shown("lowest") && !shown("highest"));
+  check("a new player starts in middle C position", lineIn(middle, 0));
+  check("the octaves are named by what they cover",
+    dom.el("octave").children.map((o) => o.textContent).join(" ") === "F2–G3 F3–G4 F4–G5",
+    dom.el("octave").children.map((o) => o.textContent).join(" "));
+  check("the cheat sheet names the position", text("cheat-count").startsWith("Middle C position · 9 notes"),
+    text("cheat-count"));
+  const keys = dom.el("cheat-sheet").children[1]?.children[1]?.children[0];
+  const fingerNumbers = (keys?.childNodes ?? []).filter((c) => c.getAttribute("class") === "key-finger");
+  check("and numbers nine keys under the fingers", fingerNumbers.length === 9, `${fingerNumbers.length}`);
+  const sheetHeads = () => (dom.el("cheat-sheet").children[0]?.children[0]?.children[0]?.childNodes ?? [])
+    .filter((c) => (c.getAttribute("class") ?? "").startsWith("notehead")).length;
+  check("the cheat sheet writes C4 on both staves, one for each thumb", sheetHeads() === 10, `${sheetHeads()} noteheads`);
+
+  // The export above took the stored session away; the next answer puts it back.
+  const count = () => {
+    const c = Object.entries(dom.store).find(([k]) => k.includes("current"));
+    return c ? Object.values(JSON.parse(c[1]).cards).reduce((n, t) => n + t.n, 0) : 0;
+  };
+  dom.flushTimers();
+  dom.flushFrames();
+  // The key pressed above may have been a miss, which holds the note for a
+  // correction that records nothing; answer until one is recorded.
+  const before = count();
+  for (let i = 0; i < 3 && count() === before; i++) {
+    pressMidi(notes.toMidi(shownPitch()));
+    dom.flushTimers();
+    dom.flushFrames();
+  }
+  const answeredOne = count();
+  set("position", "c");
+  set("reach", "1");
+  check("changing position keeps the session", count() === answeredOne && answeredOne > before,
+    `${before} → ${answeredOne} → ${count()}`);
+  check("and draws from the new position", lineIn(notes.positionSpans("c", 0), 1));
+  set("octave", "1");
+  check("an octave up moves it", lineIn(notes.positionSpans("c", 1), 1));
+  set("position", "g");
+  check("a position without that octave falls back to its own", dom.el("octave").value === "1");
+  set("position", "f");
+  set("octave", "0");
+  set("reach", "0");
+  // Ten notes and ten noteheads; drawn by the staves' overlap alone, C4 was eleven.
+  check("in F position it writes C4 once, over the bass with the rest of the hand", sheetHeads() === 10,
+    `${sheetHeads()} noteheads`);
+  set("octave", "1");
+
+  set("position", "custom");
+  check("custom brings back clef and limits", shown("clefs") && shown("lowest") && !shown("reach") && shown("position"));
+  set("clefs", "bass");
+  set("ledgers", "0");
+  set("position", "g");
+  check("and coming back from it keeps the octave", dom.el("octave").value === "1", dom.el("octave").value);
+  set("position", "custom");
+
+  dom.el("name-deck").dispatch("click");
+  dom.flushFrames();
+  check("the naming deck hides position", !shown("position") && !shown("octave") && shown("clefs"));
+  check("and keeps its own clef and ledgers", dom.el("clefs").value === "both" && dom.el("ledgers").value === "2",
+    `${dom.el("clefs").value} ${dom.el("ledgers").value}`);
+
+  dom.el("play-deck").dispatch("click");
+  dom.flushFrames();
+  const saved = JSON.parse(Object.entries(dom.store).find(([k]) => k.includes("settings"))[1]);
+  check("and the playing deck kept custom with its own", saved.played.position === "custom" &&
+    dom.el("clefs").value === "bass", `${saved.played.position} ${dom.el("clefs").value}`);
+}
+
 for (const line of problems) console.log(`FAIL ${line}`);
 console.log(`${checked - problems.length} passed, ${problems.length} failed  (app boot)`);
 process.exit(problems.length === 0 ? 0 : 1);

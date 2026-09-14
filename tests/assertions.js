@@ -9,9 +9,10 @@ import {
   newCard, pick, record, weight,
 } from "../scheduler.js";
 import {
-  BOTH_CLEFS, CLEFS, GRAND_BOTTOM_Y, LETTERS, MAX_LEDGERS, MIDDLE_C_Y, MODES, candidateIds,
-  cardId, cardMode, cardPitch, clefFor, diatonic, everyNote, fromDiatonic, grandY, isUpper,
-  label, nearestWithLetter, notesFor, rangeFor, sharedNotes, staffFor, systemLines, toMidi,
+  BOTH_CLEFS, CLEFS, GRAND_BOTTOM_Y, LETTERS, MAX_LEDGERS, MIDDLE_C_Y, MODES, POSITIONS, candidateIds,
+  cardId, cardMode, cardPitch, clefFor, diatonic, everyNote, fingers, fromDiatonic, grandY, handsFor,
+  handStaff, isUpper, label, nearestWithLetter, notesFor, positionNotes, positionOctaves,
+  positionSpans, positionStaffFor, positionStaves, rangeFor, sharedNotes, spansLabel, staffFor, systemLines, toMidi,
 } from "../notes.js";
 import {
   GLYPH, NOTEHEAD_WIDTH, SCALE_NOTE_RIGHT, SCALE_WIDTH, grandScale, hasBlackKeyAbove, inkExtent,
@@ -20,7 +21,7 @@ import {
 import {
   LEAP, SEQUENCE_SPAN, arrange, chooseLine, contourWeight, permutations,
 } from "../sequence.js";
-import { mergeClefIds, renameLegacyIds, tagUntaggedIds } from "../storage.js";
+import { mergeClefIds, parseSettings, renameLegacyIds, tagUntaggedIds } from "../storage.js";
 import {
   BANDS, SESSION_GAP_MS, WINDOWS, byBand, byPrevious, continuesSession, distance, newSession,
   overall, previousRange, recordAnswer, sessionsBetween, sessionsIn, startOfDay, summarise,
@@ -310,6 +311,132 @@ export function run(report) {
         "and it always has the letter asked for",
         LETTERS.every((l) => fromDiatonic(nearestWithLetter(at("E", 3), l)).letter === l),
       );
+    }
+
+    // --- hand positions -------------------------------------------------
+
+    {
+      const n = (name) => diatonic(name[0], Number(name.slice(1)));
+      const spans = (id, octave = 0) => {
+        const sp = positionSpans(id, octave);
+        return `${label(sp.left[0])}–${label(sp.left[1])} ${label(sp.right[0])}–${label(sp.right[1])}`;
+      };
+      eq("middle C position", spans("middle-c"), "F3–C4 C4–G4");
+      eq("C position", spans("c"), "C3–G3 C4–G4");
+      eq("G position", spans("g"), "G2–D3 G3–D4");
+      eq("F position", spans("f"), "F2–C3 F3–C4");
+      eq("a position an octave up is the same shape", spans("c", 1), "C4–G4 C5–G5");
+      eq("an id that is no position has no spans", positionSpans("custom", 0), null);
+
+      const octaves = (id) => positionOctaves(id).join(" ");
+      eq("middle C position moves an octave either way", octaves("middle-c"), "-1 0 1");
+      eq("so does C", octaves("c"), "-1 0 1");
+      eq("G only up, its left hand already near the bottom", octaves("g"), "0 1");
+      eq("F up twice, the second ending on C6", octaves("f"), "0 1 2");
+      ok(
+        "every octave offered keeps both hands on the compass",
+        POSITIONS.every((p) =>
+          positionOctaves(p.id).every((o) => {
+            const sp = positionSpans(p.id, o);
+            return sp.left[0] >= everyNote()[0] && sp.right[1] <= everyNote().at(-1);
+          }),
+        ),
+      );
+      eq("an octave is named by what it covers", spansLabel(positionSpans("middle-c", -1)), "F2–G3");
+
+      const names = (sp, reach) => positionNotes(sp, reach).map(label).join(" ");
+      const middle = positionSpans("middle-c", 0);
+      const c = positionSpans("c", 0);
+      eq("middle C position under the fingers is F3 to G4, no gap", names(middle, 0), "F3 G3 A3 H3 C4 D4 E4 F4 G4");
+      ok("C position under the fingers leaves out A3 and H3",
+        !positionNotes(c, 0).includes(n("A3")) && !positionNotes(c, 0).includes(n("H3")), names(c, 0));
+      ok("and a step of reach puts them in",
+        positionNotes(c, 1).includes(n("A3")) && positionNotes(c, 1).includes(n("H3")), names(c, 1));
+      eq("a step of reach goes past the outer fingers too", names(c, 1), "H2 C3 D3 E3 F3 G3 A3 H3 C4 D4 E4 F4 G4 A4");
+      ok("every position's gap is filled by one step",
+        POSITIONS.every((p) => {
+          const sp = positionSpans(p.id, 0);
+          const ns = positionNotes(sp, 1);
+          return ns.every((dn, i) => i === 0 || dn === ns[i - 1] + 1);
+        }));
+      eq("anywhere is the whole compass", positionNotes(c, "any").join(), everyNote().join());
+      eq("reach stops at the edge of the compass",
+        names(positionSpans("f", 2), 2), "D4 E4 F4 G4 A4 H4 C5 D5 E5 F5 G5 A5 H5 C6");
+
+      eq("C4 in middle C position is both thumbs", handsFor(n("C4"), middle).join(), "left,right");
+      eq("A3 in C position is the left hand's stretch", handsFor(n("A3"), c).join(), "left");
+      eq("H3 in C position is the right hand's", handsFor(n("H3"), c).join(), "right");
+      eq("a note under a finger is that hand's", handsFor(n("E3"), c).join(), "left");
+      eq("equally far from both is both", handsFor(n("A3"), { left: [n("C3"), n("G3")], right: [n("H3"), n("F4")] }).join(),
+        "left,right");
+
+      const fs = fingers(middle);
+      eq("the thumbs share C4 as one 1", fs.get(n("C4")), 1);
+      eq("the left hand's fifth finger is on F3", fs.get(n("F3")), 5);
+      eq("the right hand's on G4", fs.get(n("G4")), 5);
+      eq("nine keys under ten fingers", fs.size, 9);
+      eq("C position has ten", fingers(c).size, 10);
+
+      const staffOfHands = (id) => {
+        const sp = positionSpans(id, 0);
+        return `${handStaff(sp.left)} ${handStaff(sp.right)}`;
+      };
+      eq("middle C position reads a staff per hand", staffOfHands("middle-c"), "bass treble");
+      eq("so does C position", staffOfHands("c"), "bass treble");
+      eq("G position's right hand, G3 to D4, is nearer the bass staff", staffOfHands("g"), "bass bass");
+      eq("F position is all bass staff", staffOfHands("f"), "bass bass");
+      eq("an octave up, middle C position is all treble", `${handStaff(positionSpans("middle-c", 1).left)}`, "treble");
+
+      const staves = (name, sp) => positionStaves(n(name), sp).join(" ");
+      const f = positionSpans("f", 0);
+      eq("C4 in middle C position goes on either staff", staves("C4", middle), "treble bass");
+      eq("C4 in C position only under the treble, the right thumb alone", staves("C4", c), "treble");
+      eq("C4 in F position only over the bass, with the rest of its hand", staves("C4", f), "bass");
+      eq("A3 in C position, the left hand's stretch, over the bass", staves("A3", c), "bass");
+      eq("H3 in C position, the right hand's, under the treble", staves("H3", c), "treble");
+      eq("a note too far for its hand's staff goes where it would with no hands", staves("C6", f), "treble");
+      ok("every note in play has a staff that draws it",
+        POSITIONS.every((p) => ["any", 0, 1, 2].every((reach) => {
+          const sp = positionSpans(p.id, 0);
+          return positionNotes(sp, reach).every((dn) =>
+            positionStaves(dn, sp).every((name) => rangeFor(CLEFS[name], MAX_LEDGERS).includes(dn)));
+        })));
+      {
+        let flips = 0;
+        const r = seeded(3);
+        for (let i = 0; i < 200; i++) if (positionStaffFor(n("C4"), middle, r) === "bass") flips++;
+        ok("the shared thumb note lands on each staff", flips > 60 && flips < 140, `${flips} of 200 on the bass`);
+        eq("and an unshared one never flips", new Set(Array.from({ length: 50 }, () => positionStaffFor(n("C4"), f, r))).size, 1);
+      }
+    }
+
+    // --- settings, per deck ---------------------------------------------
+
+    {
+      const fresh = parseSettings(null);
+      eq("a new player's playing deck starts in middle C position", fresh.played.position, "middle-c");
+      eq("in its own octave", fresh.played.octave, 0);
+      eq("with every note under a finger", fresh.played.reach, 0);
+      eq("and naming starts on both staves as ever", fresh.typed.clefs, "both");
+
+      const old = parseSettings({ clefs: "treble", ledgers: 1, lowest: diatonic("C", 4), highest: diatonic("G", 5), sequence: 2, cheat: true });
+      eq("settings from before keep the naming deck's limits", `${old.typed.clefs} ${old.typed.ledgers} ${label(old.typed.lowest)}`, "treble 1 C4");
+      eq("and give the playing deck the same", `${old.played.clefs} ${old.played.ledgers} ${label(old.played.highest)}`, "treble 1 G5");
+      eq("in custom, so nothing moves under a returning player", old.played.position, "custom");
+      ok("and keep the rest", old.sequence === 2 && old.cheat === true);
+
+      const decks = parseSettings({
+        typed: { clefs: "bass", ledgers: 2, lowest: diatonic("C", 2), highest: diatonic("C", 4) },
+        played: { position: "g", octave: 1, reach: "any", clefs: "both", ledgers: 0, lowest: diatonic("G", 2), highest: diatonic("F", 5) },
+      });
+      ok("each deck keeps its own", decks.typed.clefs === "bass" && decks.played.clefs === "both");
+      eq("a position survives a reload", `${decks.played.position} ${decks.played.octave} ${decks.played.reach}`, "g 1 any");
+
+      const bad = parseSettings({ typed: {}, played: { position: "g", octave: -1, reach: 7 } });
+      eq("an octave the position does not offer falls back", bad.played.octave, 0);
+      eq("so does a reach not on the list", bad.played.reach, 0);
+      eq("custom keeps the octave it was chosen from", parseSettings({ typed: {}, played: { position: "custom", octave: 2 } }).played.octave, 2);
+      eq("and a position that is none", parseSettings({ typed: {}, played: { position: "x" } }).played.position, "middle-c");
     }
 
     // --- the candidate set, and the pitch limits -------------------------
