@@ -238,6 +238,31 @@ back fast and correct, which the scheduler takes for fluency and stops showing
 you. Use it between trials, not during one — or `Start over` in the player
 menu after a session spent with it open.
 
+## Ear training
+
+`Ear training` in the bar opens a second page, for hearing rather than
+reading — run it the same way, at `http://localhost:8000/ear.html`. Four
+exercises, all on a synthesised piano, so use headphones if you can:
+
+- **Higher or lower.** Two notes; which way did it go? The gap follows your
+  answers down to a semitone, or to 10 cents with `Finest`, and the round ends
+  with the smallest gap you hear reliably. Or fix the gap and practise at it.
+- **Intervals.** Two notes; name the interval — große Terz, Quinte and Oktave
+  to start, one more each time you get 18 of the last 20. Ascending,
+  descending, together, or all three. A missed interval offers the opening of
+  a song that starts with it, and the panel lists which intervals you mix up.
+- **Degrees.** Chords set a key, one note plays; which degree is it? 1, 3 and
+  5 to start. After each answer the note steps to the nearest tonic, which is
+  what each degree sounds like it wants to do.
+- **Scales.** A major key is named; build its scale on the keyboard, with the
+  fingering for either hand and `Play along` to practise it at the piano.
+  Keys are added round the circle of fifths once each one in play is built
+  cleanly in under 15 seconds three times without the step marks.
+
+Note names are German here too, and so are the interval names. The record is
+the chosen player's, kept beside the drill's. Neither page's microphone or
+MIDI input is used for ear training yet.
+
 ## Developing with Claude
 
 `docker-compose.yaml` runs [Claude Code](https://claude.com/claude-code) in a

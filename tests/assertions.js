@@ -34,6 +34,23 @@ import {
   detectPitch, envelope, isOnset, midiFor, nextNoiseFloor, nextPeak, onsetThreshold, rms,
   tuningOffset,
 } from "../audio.js";
+import { accidentalFor, noteName, pitchName, plainName, plainPitch } from "../spelling.js";
+import { NEEDED, WINDOW as UNLOCK_WINDOW, isNew, newProgress, pickWeighted, recordAnswer as recordItem, unlocks } from "../unlock.js";
+import {
+  INTERVALS, ORDER as IV_ORDER, ROOTS, inPlay as intervalsInPlay, question as intervalQuestion, spell,
+} from "../intervals.js";
+import * as stair from "../staircase.js";
+import {
+  FINGERINGS, KEYS, PATTERN, allSecure, build as buildScale, keyTitle, patternFor, pickKey as pickScaleKey,
+  secure, suggestHelp,
+} from "../scales.js";
+import {
+  ORDER as DG_ORDER, cadence, inPlay as degreesInPlay, pickKey as pickDegreeKey, question as degreeQuestion,
+  resolution, scaleOf, tonic,
+} from "../degrees.js";
+import { DOWN as SONGS_DOWN, UP as SONGS_UP } from "../songs.js";
+import { draw as drawKeys, isBlack } from "../keyboard.js";
+import { EAR_RANGES, parseEar } from "../storage.js";
 
 /**
  * @typedef {(name: string, ok: boolean, detail: string) => void} Reporter
@@ -1475,6 +1492,238 @@ export function run(report) {
       const xs = [3, 1, 2];
       median(xs);
       eq("median does not sort its argument in place", xs[0], 3);
+    }
+
+
+    // === ear training ======================================================
+
+    // --- German note names, every spelling ----------------------------------
+
+    eq("sharps take -is", noteName(0, 1), "Cis");
+    eq("E flat is Es", noteName(2, -1), "Es");
+    eq("A flat is As", noteName(5, -1), "As");
+    eq("other flats take -es", noteName(4, -1), "Ges");
+    eq("H flat is B", noteName(6, -1), "B");
+    eq("H sharp is His", noteName(6, 1), "His");
+    eq("letters wrap past H", noteName(7, 0), "C");
+    eq("the octave belongs to the letter: His3 is the key of C4", pitchName(6, 1, 60), "His3");
+    eq("and Ces5 the key of H4", pitchName(0, -1, 71), "Ces5");
+    eq("a keyboard calls 70 B4", plainPitch(70), "B4");
+    eq("and 71 H4", plainPitch(71), "H4");
+    eq("the black keys' everyday names", [61, 63, 66, 68, 70].map(plainName).join(" "), "Cis Es Fis As B");
+    eq("a letter's accidental folds into -6..6", accidentalFor(6, 60), 1);
+
+    // --- intervals --------------------------------------------------------
+
+    eq("intervals start with the far-apart ones", intervalsInPlay(3).join(), "4,7,12");
+    eq("in the order they were taught", IV_ORDER.join(), "4,7,12,5,2,3,9,1,8,10,11,6");
+    eq("every interval is in the order once", new Set(IV_ORDER).size, 12);
+    {
+      // From every pitch class, in both directions, some spelling of the
+      // first note spells the interval without a double accidental — which
+      // is what the second spellings of As and Es are there for.
+      const gaps = [];
+      for (let p = 0; p < 12; p++) for (const s of IV_ORDER) for (const sign of [1, -1]) {
+        const a = 60 + p;
+        const named = ROOTS[p].map((r) => spell(a, s, sign, r)).filter(Boolean);
+        if (!named.length) gaps.push(`${p} ${s} ${sign}`);
+        for (const n of named) if (/isis|eses|Bes/.test(n.nb)) gaps.push(`${n.na} ${n.nb}`);
+      }
+      eq("every interval is spellable from every note, both ways", gaps.join("; "), "");
+    }
+    eq("a große Terz from Es is G", spell(63, 4, 1, [2, -1])?.nb, "G4");
+    eq("a kleine Sexte down from C is E", spell(60, 8, -1, [0, 0])?.nb, "E3");
+    eq("a Tritonus from F is H", spell(65, 6, 1, [3, 0])?.nb, "H4");
+    eq("a große Sexte from As is F", spell(68, 9, 1, [5, -1])?.nb, "F5");
+    eq("but a große Septime from As spelled Gis is Fisis, refused", spell(68, 11, 1, [4, 1]), null);
+    {
+      const rand = seeded(7);
+      const p = newProgress(12);
+      const qs = Array.from({ length: 300 }, () =>
+        intervalQuestion({ progress: p, direction: "all", last: null, range: EAR_RANGES.mid }, rand));
+      ok("questions always find a spelling", qs.every(Boolean));
+      ok("and stay inside the register",
+        qs.every((q) => Math.min(q.a, q.b) >= 48 && Math.max(q.a, q.b) <= 72));
+      ok("descending questions go down", qs.filter((q) => q.dir === "down").every((q) => q.b === q.a - q.s));
+      eq("all three directions come up", new Set(qs.map((q) => q.dir)).size, 3);
+    }
+
+    // --- adding items -----------------------------------------------------
+
+    {
+      const answer = (p, rights, n) => {
+        let out = { progress: p, unlocked: null };
+        for (let i = 0; i < n; i++) out = recordItem(out.progress, 4, i < rights ? 4 : 7, IV_ORDER);
+        return out;
+      };
+      eq("17 of 20 adds nothing", answer(newProgress(3), 17, UNLOCK_WINDOW).progress.k, 3);
+      const won = answer(newProgress(3), NEEDED, UNLOCK_WINDOW);
+      eq("18 of 20 adds the next interval", won.unlocked, 5);
+      eq("and counts it in", won.progress.k, 4);
+      eq("and starts the count again", won.progress.recent.length, 0);
+      eq("fewer than 20 answers add nothing, all right", answer(newProgress(3), 19, 19).progress.k, 3);
+      eq("the last item is the last", recordItem({ ...newProgress(12), recent: Array(19).fill(1) }, 4, 4, IV_ORDER).unlocked, null);
+      const missed = recordItem(newProgress(3), 4, 7, IV_ORDER).progress;
+      eq("a miss weighs its item up", missed.miss[4], 1);
+      eq("and counts the mix-up", missed.conf["4>7"], 1);
+      eq("a right answer weighs it down by a half", recordItem(missed, 4, 4, IV_ORDER).progress.miss[4], 0.5);
+      eq("only to nought", recordItem(newProgress(3), 4, 4, IV_ORDER).progress.miss[4], 0);
+      ok("the newest item is new while it has fewer than ten answers",
+        isNew(5, { ...newProgress(4), st: { 5: Array(9).fill(1) } }, IV_ORDER, 3) &&
+          !isNew(5, { ...newProgress(4), st: { 5: Array(10).fill(1) } }, IV_ORDER, 3));
+      ok("and the three to start with never are", !isNew(12, newProgress(3), IV_ORDER, 3));
+      eq("a weighted pick follows its weights", pickWeighted(["a", "b"], [1, 3], () => 0.3), "b");
+      ok("unlocks wants twenty", !unlocks(Array(19).fill(1)) && unlocks(Array(20).fill(1)));
+    }
+
+    // --- higher or lower: the staircase ------------------------------------
+
+    {
+      const walk = (answers, o = {}) => answers.reduce((s, a) => stair.answer(s, a === 1), stair.start(o));
+      eq("a round starts at an octave", stair.gap(stair.start()), 1200);
+      eq("two right make it one step smaller", stair.gap(walk([1, 1])), 1000);
+      eq("one right changes nothing", stair.gap(walk([1])), 1200);
+      eq("a miss makes it one step larger", stair.gap(walk([1, 1, 0])), 1200);
+      eq("the turn from down to up is a reversal at the gap answered", walk([1, 1, 0]).rev.join(), "1000");
+      eq("the coarse ladder stops at a semitone", stair.gap(walk(Array(30).fill(1))), 100);
+      eq("the fine one goes on to 10 cents", stair.gap(walk(Array(60).fill(1), { fine: true })), 10);
+      const zig = walk([1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0]);
+      eq("the estimate is the mean of the last six turning points", stair.estimate(zig), Math.round(zig.rev.slice(-6).reduce((x, y) => x + y, 0) / Math.min(6, zig.rev.length)));
+      eq("of the last six only", stair.estimate({ ...zig, rev: [1200, 1200, 100, 100, 100, 100, 100, 100] }), 100);
+      eq("before two reversals it is the smallest gap answered right", stair.estimate(walk([1, 1, 1])), 1000);
+      ok("all right to the floor is a bound, not a measurement", stair.atFloor(walk([1], { level: 8 })));
+      ok("one wrong answer after it is not", !stair.atFloor(walk([1, 0], { level: 8 })));
+      eq("the next round starts two steps coarser than the estimate", stair.nextStart({ ...zig, rev: [500, 500] }), 2);
+      eq("and never above the octave", stair.nextStart(walk([1, 0, 1, 0])), 0);
+      const fixed = walk([1, 1, 1, 1], { fixed: 50 });
+      eq("a fixed gap stays where it is", stair.gap(fixed), 50);
+      eq("and counts", fixed.right, 4);
+      eq("85% says go smaller", stair.fixedAdvice(17, 20), "smaller");
+      eq("under 65% says go larger", stair.fixedAdvice(12, 20), "larger");
+      eq("between says stay", stair.fixedAdvice(15, 20), "keep");
+      eq("gaps read in semitones", stair.formatGap(150), "1.5 semitones");
+      eq("one of them singular", stair.formatGap(100), "1 semitone");
+      eq("and below one, in cents", stair.formatGap(42), "42 cents");
+      const rand = seeded(3);
+      const pairs = Array.from({ length: 200 }, () => stair.pairFor(700, EAR_RANGES.mid, null, rand));
+      ok("a pair stays in the register", pairs.every((q) => Math.min(q.a, q.b) >= 48 && Math.max(q.a, q.b) <= 72));
+      ok("and is the gap apart", pairs.every((q) => Math.abs(q.b - q.a) === 7));
+    }
+
+    // --- scales -----------------------------------------------------------
+
+    eq("keys go round the circle of fifths", KEYS.map((_, i) => keyTitle(i).replace("-Dur", "")).join(" "),
+      "C G F D B A Es E As H Des Fis");
+    eq("B-Dur is spelled with B and Es", buildScale(4, "up", "right").names.join(" "), "B C D Es F G A B");
+    eq("Fis-Dur has an Eis", buildScale(11, "up", "right").names.join(" "), "Fis Gis Ais H Cis Dis Eis Fis");
+    {
+      const bad = [];
+      KEYS.forEach((_, i) => {
+        const q = buildScale(i, "up", "right");
+        if (new Set(q.names.slice(0, 7).map((n) => n[0])).size !== 7) bad.push(`${keyTitle(i)} repeats a letter`);
+        if (q.notes.some((m, j) => j && m <= q.notes[j - 1])) bad.push(`${keyTitle(i)} does not climb`);
+        const steps = q.notes.slice(1).map((m, j) => (m - q.notes[j] === 2 ? "W" : "H")).join("");
+        if (steps !== PATTERN.join("")) bad.push(`${keyTitle(i)} steps ${steps}`);
+        for (const hand of [0, 1]) {
+          const f = FINGERINGS[i][hand];
+          if (f.length !== 8 || f.some((x) => x < 1 || x > 5)) bad.push(`${keyTitle(i)} fingers ${f}`);
+          // The thumb passes under on a white key: never a thumb on a black one.
+          q.notes.forEach((m, j) => f[j] === 1 && isBlack(m) && bad.push(`${keyTitle(i)} thumb on ${q.names[j]}`));
+        }
+      });
+      eq("every scale is seven letters, W W H W W W H, and fingered with no thumb on a black key", bad.join("; "), "");
+    }
+    {
+      const down = buildScale(1, "down", "left");
+      eq("descending starts at the top", down.names[0], "G");
+      eq("with the fingering reversed", down.fingers.join(""), "12312345");
+      eq("and the pattern reversed", patternFor("down").join(""), "HWWWHWW");
+    }
+    {
+      const fast = { m: 0, s: 10 };
+      ok("three clean fast tries are secure", secure([fast, fast, fast]));
+      ok("not two", !secure([fast, fast]));
+      ok("a slow one breaks it", !secure([fast, fast, { m: 0, s: 16 }]));
+      ok("tries with step marks do not count", !secure([fast, fast, { ...fast, h: "marks" }]));
+      ok("but do not break a run either", secure([fast, fast, { ...fast, h: "marks" }, fast]));
+      eq("three clean with marks suggests the pattern only", suggestHelp([{ m: 0, h: "marks" }, { m: 0, h: "marks" }, { m: 0, h: "marks" }], "marks"), "pattern");
+      eq("and from there, none", suggestHelp([{ m: 0, h: "pattern" }, { m: 0, h: "pattern" }, { m: 0, h: "pattern" }], "pattern"), "none");
+      eq("from none there is nowhere to go", suggestHelp([{ m: 0, h: "none" }, { m: 0, h: "none" }, { m: 0, h: "none" }], "none"), null);
+      ok("every key secure adds the next", allSecure(2, { 0: [fast, fast, fast], 1: [fast, fast, fast] }) && !allSecure(2, { 0: [fast, fast, fast] }));
+      const counts = [0, 0, 0];
+      const rand = seeded(11);
+      for (let n = 0; n < 600; n++) counts[pickScaleKey(3, { 0: [fast, fast, fast], 1: [fast, fast, fast] }, null, rand)] += 1;
+      ok("an insecure key comes up more often", counts[2] > counts[0] && counts[2] > counts[1], counts.join());
+    }
+
+    // --- scale degrees ------------------------------------------------------
+
+    eq("degrees start with the tonic chord", degreesInPlay(3).join(), "1,3,5");
+    eq("and are added 2, 7, 4, 6", DG_ORDER.slice(3).join(), "2,7,4,6");
+    ok("every tonic sits between Fis3 and F4", KEYS.every((_, i) => tonic(i) >= 54 && tonic(i) <= 65));
+    ok("so every scale fits the keyboard drawn", KEYS.every((_, i) => scaleOf(i).every((m) => m >= 48 && m <= 79)));
+    eq("2, 3 and 4 resolve down", [2, 3, 4].map((d) => resolution(d).join(" ")).join(" | "), "0 | 2 0 | 4 2 0");
+    eq("5, 6 and 7 resolve up", [5, 6, 7].map((d) => resolution(d).join(" ")).join(" | "), "9 11 12 | 11 12 | 12");
+    eq("the tonic goes nowhere", resolution(1).length + resolution(1, true).length, 0);
+    ok("every resolution ends on a tonic", [2, 3, 4, 5, 6, 7].every((d) => resolution(d).at(-1) % 12 === 0));
+    {
+      const [I, IV, V, I2] = cadence(60, true);
+      eq("the cadence is I IV V I in the bass", [I, IV, V, I2].map((c) => c[0]).join(), "48,53,55,48");
+      eq("with the leading tone in V", V.includes(59), true);
+      eq("the tonic alone is one chord", cadence(60, false).length, 1);
+      ok("a new key is never the last one", Array.from({ length: 50 }, (_, i) => pickDegreeKey("round", i % 12, seeded(i))).every((k, i) => k !== i % 12));
+      eq("in C mode it is always C", pickDegreeKey("C", 0), 0);
+      const rand = seeded(5);
+      const qs = Array.from({ length: 200 }, () => degreeQuestion({ progress: newProgress(7), last: null, key: 3 }, rand));
+      ok("a degree's note is that degree of the key", qs.every((q) => q.m === q.t + (q.up ? 12 : [0, 2, 4, 5, 7, 9, 11][q.d - 1])));
+      ok("only the 1 is ever played an octave up", qs.every((q) => !q.up || q.d === 1) && qs.some((q) => q.up));
+    }
+
+    // --- songs --------------------------------------------------------------
+
+    {
+      const bad = [];
+      for (const [book, sign] of [[SONGS_UP, 1], [SONGS_DOWN, -1]]) for (const [s, g] of Object.entries(book)) {
+        if (g.p.length !== g.d.length) bad.push(`${g.n}: ${g.p.length} notes, ${g.d.length} lengths`);
+        if (g.p[0] !== 0) bad.push(`${g.n} does not start on its first note`);
+        if (g.p.find((x) => x !== 0) !== sign * Number(s)) bad.push(`${g.n} does not open with its interval`);
+        if (!INTERVALS[s]) bad.push(`${g.n} is filed under no interval`);
+      }
+      eq("every song opens with the interval it is filed under", bad.join("; "), "");
+    }
+
+    // --- the ear-training record -------------------------------------------
+
+    {
+      const fresh = parseEar(null);
+      eq("a new player starts on higher or lower", fresh.settings.view, "hol");
+      eq("with three intervals, three degrees and three keys", [fresh.iv.k, fresh.dg.k, fresh.sc.k].join(), "3,3,3");
+      eq("degrees in C, resolving", fresh.dg.key + " " + fresh.dg.resolve, "C true");
+      eq("scales with step marks", fresh.sc.help, "marks");
+      const odd = parseEar({ settings: { view: "nope", len: 7, gapMs: 1100 }, iv: { k: 40, recent: [1, 0, 2, "x"] }, hist: [{ d: "2026-12-19" }, null, { x: 1 }] });
+      eq("an unknown view falls back", odd.settings.view, "hol");
+      eq("a round length not offered falls back", odd.settings.len, 20);
+      eq("a valid setting is kept", odd.settings.gapMs, 1100);
+      eq("more intervals than there are falls back", odd.iv.k, 3);
+      eq("only answers survive in the recent list", odd.iv.recent.join(), "1,0");
+      eq("and only rounds with a day in the history", odd.hist.length, 1);
+    }
+
+    // --- the ear keyboard ---------------------------------------------------
+
+    {
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      drawKeys(svg, [48, 72], { a: 60, b: 64, tags: { 62: "GT" } });
+      const rects = svg.children.filter((c) => c.tagName === "rect");
+      eq("C3 to C5 is 25 keys", rects.length, 25);
+      eq("15 of them white", rects.filter((r) => r.getAttribute("class").startsWith("kb-white")).length, 15);
+      eq("the first note is marked", rects.find((r) => r.getAttribute("data-m") === "60").getAttribute("class"), "kb-white is-a");
+      eq("and the second", rects.find((r) => r.getAttribute("data-m") === "64").getAttribute("class"), "kb-white is-b");
+      eq("the view fits the white keys", svg.getAttribute("viewBox"), "0 0 360 120");
+      ok("a two-letter tag is set small",
+        svg.children.some((c) => c.getAttribute("class") === "kb-tag-text is-small" && c.textContent === "GT"));
+      drawKeys(svg, [48, 72], { cur: 90 });
+      ok("a note off the keyboard is left out without complaint", svg.children.every((c) => c.getAttribute("class") !== "kb-white is-b"));
     }
 
   return { passed, failed };

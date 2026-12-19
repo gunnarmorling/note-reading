@@ -143,6 +143,7 @@ export function install(pageHtml, target = globalThis) {
   let now = 0;
   let frames = [];
   let timers = [];
+  const intervals = [];
   const sounded = [];
   const reloads = { count: 0 };
 
@@ -179,9 +180,26 @@ export function install(pageHtml, target = globalThis) {
           setValueAtTime: ramp,
           linearRampToValueAtTime: ramp,
           exponentialRampToValueAtTime: ramp,
+          setTargetAtTime: ramp,
         },
         connect: () => {},
       };
+    }
+    // What the ear page's synth asks for besides oscillators and gains: a
+    // compressor on the output, and a noise burst through a band-pass for the
+    // hammer. None of them makes a sound of its own here.
+    createDynamicsCompressor() {
+      return { connect: () => {} };
+    }
+    createBuffer(channels, length) {
+      const data = new Float32Array(length);
+      return { getChannelData: () => data };
+    }
+    createBufferSource() {
+      return { buffer: null, connect: () => {}, start: () => {} };
+    }
+    createBiquadFilter() {
+      return { type: "", frequency: { value: 0 }, Q: { value: 0 }, connect: () => {} };
     }
     createOscillator() {
       const node = {
@@ -232,6 +250,12 @@ export function install(pageHtml, target = globalThis) {
     requestAnimationFrame: (cb) => frames.push(cb),
     cancelAnimationFrame: () => {},
     setTimeout: (cb, ms) => timers.push([cb, ms]),
+    // Cancelling marks the entry rather than removing it, so the ids handed
+    // out stay positions in the queue.
+    clearTimeout: (id) => {
+      if (timers[id - 1]) timers[id - 1] = [() => {}, 0];
+    },
+    setInterval: (cb, ms) => void intervals.push([cb, ms]),
     AudioContext,
     Blob: class Blob {
       constructor(parts, opts) {
@@ -260,6 +284,10 @@ export function install(pageHtml, target = globalThis) {
         frames = [];
         for (const cb of batch) cb(now);
       }
+    },
+    /** Fire every setInterval callback once, as a second passing would. */
+    tickIntervals() {
+      for (const [cb] of intervals) cb();
     },
     flushTimers() {
       const batch = timers;

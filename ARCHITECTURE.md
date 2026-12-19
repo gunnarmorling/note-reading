@@ -17,10 +17,17 @@ see [README.md](README.md).
 | `audio.js` | Microphone input: pitch detection and attack timing. Optional. |
 | `midi.js` | Web MIDI input. Optional. |
 | `app.js` | The trial loop, the controls and the record panel. |
+| `ear.js` | The ear-training page: its four exercises' rounds, controls and record. |
+| `spelling.js` | Note names for any spelling, German style — Cis, Es, B, His. Pure. |
+| `unlock.js` | Which intervals or degrees are in play, and which is asked next. Pure. |
+| `intervals.js`, `degrees.js`, `scales.js`, `staircase.js`, `songs.js` | What each ear exercise asks and how it is judged. Pure. |
+| `synth.js` | The ear page's piano tone. |
+| `keyboard.js` | SVG: the ear page's keyboard and its marks. |
 
 Everything that can be a pure function over plain data is one, and lives in
-`notes.js`, `scheduler.js`, `sequence.js` or `history.js` — which is what
-makes the assertions in `tests.html` possible without a DOM.
+`notes.js`, `scheduler.js`, `sequence.js` or `history.js` — or, for ear
+training, in `spelling.js`, `unlock.js` and the four exercise modules —
+which is what makes the assertions in `tests.html` possible without a DOM.
 
 The three glyphs in `staff.js` were extracted once from Bravura with fontTools
 and pre-scaled into the staff's own coordinate system, where one staff space
@@ -804,20 +811,97 @@ window, where calling it either neighbour is a guess. A guess scored as an
 answer is a wrong answer you did not play, and it moves the error rate for a
 note you may well know.
 
+## Ear training
+
+`ear.html` is a page of its own, linked from both bars: four exercises over
+one keyboard, the same palette and the same bar of decks and fields as the
+drill. It keeps its own record per player, `sightread.p.<id>.ear.v1`, beside
+the drill's keys and read through `storage.js` (`parseEar`), so whoever the
+player menu has chosen is the one practising. Nothing on it uses the
+scheduler or the sessions yet; each exercise judges itself.
+
+The microphone is never opened on this page. That is what lets it play
+freely: on the drill, sounding a note while listening would be heard as the
+answer.
+
+**Higher or lower** is a staircase (`staircase.js`): two right in a row make
+the gap one step smaller, one miss makes it one step larger. That settles
+where about 71% of answers are right — the probability p with p² = ½ — and
+the estimate is the mean gap at the last six turning points. Before two turns
+there is nothing to average, so it is the smallest gap answered right. A
+round that reaches the smallest gap and never falls back has not measured
+anything but an upper bound, and says so (`atFloor`) rather than reporting
+the floor as a threshold. The next round starts two steps coarser than this
+one's estimate, so its first answers are easy and the descent is quick.
+Coarse steps stop at a semitone; the fine ladder goes on to 10 cents, which is
+past what a piano can play and the reason this exercise has no playing deck.
+A fixed gap is the other mode: the same gap every question, and advice at
+the end — 85% says go smaller, under 65% larger.
+
+**Intervals and degrees** share `unlock.js`. Each starts with three items
+and adds the next in a fixed order once 18 of the last 20 answers are right.
+Intervals go far-apart first (große Terz, Quinte, Oktave), because the small
+ones are the ones that get confused; degrees go 1, 3, 5, the tonic chord,
+then 2, 7, 4, 6. Which in-play item comes next is a weighted pick: a miss
+weighs its item up by one and a right answer down by a half, so each miss
+asks for two right answers before the item is back to normal, and the newest
+item counts one more while it has fewer than ten answers. Mix-ups are counted
+per pair and played side by side on request.
+
+An interval is spelled, not just sized. The second note's letter is the
+first's plus the interval's letter span, and its accidental is whatever makes
+the pitch — so a kleine Sexte from E is C, never His. That would need a double
+accidental from As or Es for some intervals, so those two pitch classes may
+be spelled Gis or Dis as the first note instead (`ROOTS`); an assertion
+spells every interval from every pitch class in both directions and checks
+no spelling needs one.
+
+A degree question sets its key with I–IV–V–I, root in the bass and the right
+hand moving as little as it can — the leading tone in V resolving to the
+tonic in the last chord is half of what makes the key audible. The tonic is
+kept between Fis3 and F4 so the scale stays on the keyboard drawn. After the
+answer the note steps to the nearest tonic, 2–4 down and 5–7 up: what a
+degree pulls toward is most of how it is recognised, so that is what is
+played back, not the degree on its own. The 1 is sometimes played an octave
+up, so pitch height alone cannot answer it.
+
+**Scales** are built on the keyboard, one tap per note, in circle-of-fifths
+order. A key is **secure** after three tries without step marks, each clean
+and inside 15 seconds; tries made with marks do not count, because the marks
+show the answer. When every key in play is secure the next is added. The help
+levels — step marks on the keys, the pattern only, none — suggest the next
+one down after three clean tries at the current one, but never change on
+their own. Fingerings are the method books' one-octave ones, and an assertion
+checks the rule they all keep: the thumb never lands on a black key.
+
+The synthesised piano (`synth.js`) is not `audio.play`'s four sines. Ear
+training listens to timbre for minutes at a time, and a tone that sounds like
+an instrument is easier to hear intervals in: eight partials stretched by a
+string's inharmonicity, upper ones decaying faster, a short noise burst for
+the hammer, and a compressor so a four-note chord does not clip. It makes its
+own AudioContext on first use, inside the click that asked for a sound.
+
+The keyboard (`keyboard.js`) draws only the range asked for and leaves out
+any note beyond it, since a song opening may wander off the end. Its marks
+are the two numbered notes of a question, a lit set (a scale, a chord), the
+note sounding now, a wrong key, a tag above a key (GT, HT, a degree) and
+finger numbers. The page lights keys in time with what it plays by scheduling
+each repaint against the audio clock.
+
 ## Tests
 
 ```
 node tests/run.js
 ```
 
-426 assertions and a boot test, in a second or two. The same
+540 assertions and a boot test per page, in a few seconds. The same
 assertions run in a browser at `/tests.html`, which is a reporter around the
 same module.
 
 **Nothing is installed.** No `package.json`, no `node_modules`, no lockfile,
 no `npx` — the npm registry is never contacted, and the Dockerfile installs
 Node with weak dependencies off so the npm client is not even present. What
-runs is node's own runtime plus five files in `tests/`:
+runs is node's own runtime plus the files in `tests/`:
 
 | | |
 | --- | --- |
@@ -826,7 +910,8 @@ runs is node's own runtime plus five files in `tests/`:
 | `browser-stub.js` | the whole fiction — elements with classes and datasets, a document, localStorage, a clock, frame and timer queues, an AudioContext that records what it was asked to sound. For booting the app. |
 | `suite.js` | imports every module (the syntax check), then runs the assertions. |
 | `smoke.js` | boots `app.js` against the fiction, then answers two lines, misses a note in a third, and checks the record and the timing follow; then moves between positions, Custom and the naming deck and checks each keeps its own. |
-| `run.js` | runs the two suites, each in its own process. |
+| `ear-smoke.js` | boots `ear.js` against the same fiction, then plays and answers a question in each of the four exercises and checks the verdict, the record and the keyboard follow. |
+| `run.js` | runs the three suites, each in its own process. |
 
 The modules are importable in Node with no stub at all, which is worth
 knowing: none of them touches a browser API at module scope — every reference
@@ -839,7 +924,11 @@ outlines inside the view), the candidate sets and the pitch limits, hand positio
 card-id migrations, the scheduler's weighting and its error term, how a line
 is chosen and ordered and drawn, accuracy
 counting, untimed answers, the history windows and their comparisons, and the
-audio DSP against synthesised piano tones for every note the drill can draw.
+audio DSP against synthesised piano tones for every note the drill can draw;
+and for ear training, every spelling of every interval, the staircase's
+turns and estimate, the unlock rule either side of 18, the scales' spellings,
+patterns and fingerings, where each degree resolves, the song openings, and
+the ear record's parsing.
 
 The DSP assertions are the reason the suite is worth having: a change to
 `analyse` or `attackIndex` that looks harmless shows up there as an octave

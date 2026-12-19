@@ -202,6 +202,21 @@ select:hover,
   background: var(--control-fill-hover);
 }
 
+/* Between the two pages: the drill and ear training link to each other from
+   the right end of the bar, styled as a chip because it sits among them. */
+.chip-link {
+  color: var(--muted);
+  background: var(--control-fill);
+  border-radius: var(--radius);
+  padding: var(--pad-y) var(--pad-x);
+  text-decoration: none;
+}
+
+.chip-link:hover {
+  color: var(--text);
+  background: var(--control-fill-hover);
+}
+
 .chip::after {
   content: " ▾";
   color: var(--faint);

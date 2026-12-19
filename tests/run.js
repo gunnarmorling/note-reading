@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 const here = dirname(fileURLToPath(import.meta.url));
 
 let bad = 0;
-for (const suite of ["suite.js", "smoke.js"]) {
+for (const suite of ["suite.js", "smoke.js", "ear-smoke.js"]) {
   const { status } = spawnSync(process.execPath, [join(here, suite)], { stdio: "inherit" });
   if (status !== 0) bad += 1;
 }

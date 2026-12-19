@@ -21,6 +21,15 @@ const modules = [
   "history.js",
   "audio.js",
   "midi.js",
+  "spelling.js",
+  "unlock.js",
+  "intervals.js",
+  "staircase.js",
+  "scales.js",
+  "degrees.js",
+  "songs.js",
+  "synth.js",
+  "keyboard.js",
 ];
 for (const name of modules) {
   try {

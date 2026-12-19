@@ -486,3 +486,86 @@ export function saveSettings(s) {
     /* not worth breaking the drill over */
   }
 }
+
+// --- ear training -----------------------------------------------------------
+
+/** Registers the interval and higher-or-lower exercises draw from, as MIDI. */
+export const EAR_RANGES = { low: [36, 60], mid: [48, 72], high: [60, 84], wide: [36, 84] };
+
+/**
+ * The ear-training record, one key per player beside the drill's: settings,
+ * a day-by-day history of rounds, practice time, and each exercise's
+ * progress. Anything missing or out of range falls back to the default, so
+ * a record from an older page still loads.
+ *
+ * @param {any} p the parsed stored object, or null for none
+ */
+export function parseEar(p) {
+  /** @param {unknown} v @param {unknown[]} allowed @param {unknown} dflt */
+  const one = (v, allowed, dflt) => (allowed.includes(v) ? v : dflt);
+  /** @param {unknown} v */
+  const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  /** @param {unknown} v */
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  /** @param {unknown} v @param {number} lo @param {number} hi @param {number} dflt */
+  const int = (v, lo, hi, dflt) => (Number.isInteger(v) && v >= lo && v <= hi ? v : dflt);
+  const s = obj(p?.settings);
+  const iv = obj(p?.iv);
+  const dg = obj(p?.dg);
+  const sc = obj(p?.sc);
+  /** @param {any} q @param {number} k @param {number} most */
+  const progress = (q, k, most) => ({
+    k: int(q.k, 3, most, k),
+    recent: arr(q.recent).filter((x) => x === 0 || x === 1),
+    st: obj(q.st),
+    miss: obj(q.miss),
+    conf: obj(q.conf),
+  });
+  return {
+    settings: {
+      view: one(s.view, ["hol", "iv", "dg", "sc"], "hol"),
+      mode: one(s.mode, ["adaptive", "fixed"], "adaptive"),
+      fixedC: one(s.fixedC, [300, 200, 100, 85, 70, 60, 50, 42, 35, 30, 25, 20, 15, 10], 70),
+      fine: s.fine === true,
+      range: one(s.range, Object.keys(EAR_RANGES), "mid"),
+      gapMs: one(s.gapMs, [300, 600, 1100], 600),
+      len: one(s.len, [10, 20, 40], 20),
+      goal: one(s.goal, [5, 10, 15, 20], 10),
+    },
+    hist: arr(p?.hist).filter((r) => r && typeof r.d === "string").slice(-400),
+    startLevel: int(p?.startLevel, 0, 19, 0),
+    time: obj(p?.time),
+    iv: { ...progress(iv, 3, 12), dir: one(iv.dir, ["up", "down", "both", "harm", "all"], "up"), hints: obj(iv.hints) },
+    dg: {
+      ...progress(dg, 3, 7),
+      key: one(dg.key, ["C", "round", "q"], "C"),
+      cad: one(dg.cad, ["full", "tonic", "change"], "full"),
+      resolve: dg.resolve !== false,
+    },
+    sc: {
+      k: int(sc.k, 1, 12, 3),
+      st: obj(sc.st),
+      dir: one(sc.dir, ["up", "down", "both"], "up"),
+      hand: one(sc.hand, ["right", "left"], "right"),
+      fing: one(sc.fing, ["while", "after", "off"], "while"),
+      tempo: one(sc.tempo, [50, 60, 72, 84, 96, 108, 120], 60),
+      help: one(sc.help, ["marks", "pattern", "none"], "marks"),
+      introSeen: sc.introSeen === true,
+    },
+  };
+}
+
+export function loadEar() {
+  return parseEar(read(key(activeId(), "ear"), null));
+}
+
+/** @param {ReturnType<typeof parseEar>} e */
+export function saveEar(e) {
+  return write(key(activeId(), "ear"), e);
+}
+
+/** The active player's name, for the ear page's bar. */
+export function activePlayerName() {
+  const { active, players } = roster();
+  return players.find((p) => p.id === active)?.name ?? "";
+}

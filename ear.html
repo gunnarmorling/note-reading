@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ear training</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="ear.css" />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <h1>Ear training</h1>
+
+        <!-- The same bar as the drill's: the exercises as decks, then behind
+             a rule the fields of the one on show, the rest hidden. -->
+        <div class="middle">
+          <div class="decks">
+            <button id="deck-hol" class="deck" type="button" aria-pressed="true">Higher or lower</button>
+            <button id="deck-iv" class="deck" type="button" aria-pressed="false">Intervals</button>
+            <button id="deck-dg" class="deck" type="button" aria-pressed="false">Degrees</button>
+            <button id="deck-sc" class="deck" type="button" aria-pressed="false">Scales</button>
+          </div>
+
+          <div class="controls">
+            <span class="setting" id="field-mode">
+              <label for="mode">Gap</label>
+              <select id="mode"><option value="adaptive">Adaptive</option><option value="fixed">Fixed</option></select>
+            </span>
+            <span class="setting" id="field-fixed">
+              <label for="fixed">Fixed at</label>
+              <select id="fixed"></select>
+            </span>
+            <span class="setting" id="field-fine">
+              <label for="fine">Finest</label>
+              <select id="fine"><option value="coarse">1 semitone</option><option value="fine">10 cents</option></select>
+            </span>
+            <span class="setting" id="field-ivdir">
+              <label for="ivdir">Direction</label>
+              <select id="ivdir"><option value="up">Ascending</option><option value="down">Descending</option><option value="both">Both ways</option><option value="harm">Together</option><option value="all">All of these</option></select>
+            </span>
+            <span class="setting" id="field-ivk">
+              <label for="ivk">In play</label>
+              <select id="ivk"></select>
+            </span>
+            <span class="setting" id="field-dgkey">
+              <label for="dgkey">Key</label>
+              <select id="dgkey"><option value="C">C-Dur</option><option value="round">New each round</option><option value="q">New each question</option></select>
+            </span>
+            <span class="setting" id="field-dgcad">
+              <label for="dgcad">Before</label>
+              <select id="dgcad"><option value="full">I–IV–V–I</option><option value="tonic">Tonic chord</option><option value="change">Chords on a new key</option></select>
+            </span>
+            <span class="setting" id="field-dgres">
+              <label for="dgres">Resolve</label>
+              <select id="dgres"><option value="on">After each answer</option><option value="off">Off</option></select>
+            </span>
+            <span class="setting" id="field-dgk">
+              <label for="dgk">In play</label>
+              <select id="dgk"></select>
+            </span>
+            <span class="setting" id="field-schelp">
+              <label for="schelp">Help</label>
+              <select id="schelp"><option value="marks">Step marks</option><option value="pattern">Pattern only</option><option value="none">None</option></select>
+            </span>
+            <span class="setting" id="field-scdir">
+              <label for="scdir">Direction</label>
+              <select id="scdir"><option value="up">Ascending</option><option value="down">Descending</option><option value="both">Both ways</option></select>
+            </span>
+            <span class="setting" id="field-schand">
+              <label for="schand">Hand</label>
+              <select id="schand"><option value="right">Right</option><option value="left">Left</option></select>
+            </span>
+            <span class="setting" id="field-scfing">
+              <label for="scfing">Fingering</label>
+              <select id="scfing"><option value="while">While building</option><option value="after">After</option><option value="off">Off</option></select>
+            </span>
+            <span class="setting" id="field-sck">
+              <label for="sck">Keys</label>
+              <select id="sck"></select>
+            </span>
+            <span class="setting" id="field-sctempo">
+              <label for="sctempo">Tempo</label>
+              <select id="sctempo"><option value="50">50 bpm</option><option value="60">60 bpm</option><option value="72">72 bpm</option><option value="84">84 bpm</option><option value="96">96 bpm</option><option value="108">108 bpm</option><option value="120">120 bpm</option></select>
+            </span>
+            <span class="setting" id="field-range">
+              <label for="range">Register</label>
+              <select id="range"><option value="low">C2–C4</option><option value="mid">C3–C5</option><option value="high">C4–C6</option><option value="wide">C2–C6</option></select>
+            </span>
+            <span class="setting" id="field-pause">
+              <label for="pause">Pause</label>
+              <select id="pause"><option value="300">Short</option><option value="600">Normal</option><option value="1100">Long</option></select>
+            </span>
+            <span class="setting" id="field-len">
+              <label for="len">Round</label>
+              <select id="len"><option value="10">10 questions</option><option value="20">20 questions</option><option value="40">40 questions</option></select>
+            </span>
+          </div>
+        </div>
+
+        <div class="bar-end">
+          <a class="chip-link" href="index.html">Note reading</a>
+          <span id="player-name" class="player-name"></span>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <div class="drill">
+        <!-- Scales only: the step pattern of the scale being built, the step
+             being taken lit, and the explanation of the two steps. -->
+        <div id="sc-bar" class="sc-bar" hidden>
+          <span id="sc-pattern" class="pattern" aria-label="Step pattern"></span>
+          <button id="intro-open" class="toggle" type="button">How steps work</button>
+        </div>
+        <div id="sc-intro" class="intro" hidden>
+          <div id="intro-text"></div>
+          <div class="intro-buttons">
+            <button id="hear-h" class="toggle" type="button">Hear a Halbton</button>
+            <button id="hear-w" class="toggle" type="button">Hear a Ganzton</button>
+            <button id="intro-ok" class="toggle is-primary" type="button">Got it</button>
+          </div>
+        </div>
+
+        <div class="sheet">
+          <svg id="keys" class="ear-keys" role="img" aria-label="Piano keyboard: tap a key to hear it"></svg>
+        </div>
+
+        <p id="verdict" class="verdict ear-verdict" role="status" aria-live="polite"></p>
+
+        <div id="answers" class="ear-answers"></div>
+        <div class="ear-actions">
+          <button id="action-1" class="toggle is-primary" type="button">Play</button>
+          <button id="action-2" class="toggle" type="button" hidden></button>
+          <button id="action-3" class="toggle" type="button" hidden></button>
+        </div>
+        <div id="dots" class="dots" aria-hidden="true"></div>
+        <p id="key-hints" class="key-hints"></p>
+      </div>
+
+      <aside class="record">
+        <div class="figs">
+          <div class="fig"><b id="f1">–</b><small id="f1u"> </small><span id="f1l"></span></div>
+          <div class="fig" id="f2box"><b id="f2">–</b><small id="f2u"> </small><span id="f2l"></span></div>
+          <div class="fig"><b id="f3">–</b><small id="f3u"> </small><span id="f3l">correct</span></div>
+        </div>
+        <p id="round-note" class="panel-key"></p>
+
+        <div id="items-box" hidden>
+          <p id="items-head" class="menu-head"></p>
+          <div id="items" class="rows"></div>
+          <p id="items-key" class="panel-key"></p>
+          <div id="mix-box">
+            <p class="menu-head">Mix-ups</p>
+            <div id="mixes" class="rows"></div>
+          </div>
+        </div>
+
+        <div id="hints-box" hidden>
+          <p class="menu-head">Song hints</p>
+          <p class="panel-key">A song whose first two notes make the interval, shown when you miss it.</p>
+          <div id="hints"></div>
+        </div>
+
+        <p class="menu-head">Practice</p>
+        <p id="timer" class="panel-sum"></p>
+        <span class="item-track timer-track"><span id="timer-fill" class="item-fill is-good"></span></span>
+        <span class="setting goal-field">
+          <label for="goal">Daily goal</label>
+          <select id="goal"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option></select>
+        </span>
+        <p class="panel-key">The timer counts while you are playing and answering, and pauses after 30 seconds without either, or when the page is hidden.</p>
+
+        <p class="menu-head">Past days</p>
+        <p id="streak" class="panel-key"></p>
+        <div id="days" class="rows"></div>
+        <p class="panel-key">Each bar is the day's average estimate from adaptive higher-or-lower rounds; shorter is finer. The line below lists the other exercises and the minutes practised.</p>
+        <button id="reset" class="toggle" type="button">Clear the ear-training record</button>
+      </aside>
+    </main>
+
+    <footer>
+      <p>
+        The piano is synthesised in the browser, so nothing is downloaded. Use
+        headphones if you can. The record is kept per player, the one chosen
+        on the note-reading page.
+      </p>
+    </footer>
+
+    <script type="module" src="ear.js"></script>
+  </body>
+</html>

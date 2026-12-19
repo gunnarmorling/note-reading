@@ -1,0 +1,444 @@
+/* The ear-training page. Everything it shares with the drill — the bar, the
+   decks, the fields, the sheet, the verdict, the record panel's type — comes
+   from style.css; this is only what the drill has no counterpart for. The
+   palette is the same one: amber marks what is being asked or is right, red
+   what went wrong, and nothing else is coloured. */
+
+.player-name {
+  align-self: center;
+  color: var(--faint);
+}
+
+/* --- the keyboard, on the sheet ----------------------------------------- */
+
+.ear-keys {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: manipulation;
+}
+
+.kb-white {
+  fill: var(--paper);
+  stroke: var(--ink-faint);
+  stroke-width: 0.8;
+  cursor: pointer;
+}
+
+.kb-black {
+  fill: var(--ink);
+  cursor: pointer;
+}
+
+/* The first note of a pair, and any set of notes: a scale, a chord. */
+.kb-white.is-a {
+  fill: #dfc08a;
+}
+
+.kb-black.is-a {
+  fill: #8a6415;
+}
+
+/* The second note, and the one sounding now. */
+.kb-white.is-b,
+.kb-black.is-b {
+  fill: var(--warm);
+}
+
+.kb-white.is-bad,
+.kb-black.is-bad {
+  fill: var(--hot-lit);
+}
+
+.kb-label {
+  fill: #6d5b46;
+  font-family: var(--serif);
+  font-size: 10px;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.kb-badge {
+  fill: var(--ink);
+  pointer-events: none;
+}
+
+.kb-badge-text {
+  fill: var(--paper);
+  font: 700 12px var(--sans);
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.kb-tag {
+  fill: var(--warm-lit);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  pointer-events: none;
+}
+
+.kb-finger {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 0.8;
+  pointer-events: none;
+}
+
+.kb-tag-text,
+.kb-finger-text {
+  fill: var(--ink);
+  font: 700 11px var(--sans);
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.kb-tag-text.is-small {
+  font-size: 8px;
+}
+
+/* --- verdict, answers, actions ------------------------------------------ */
+
+.ear-verdict {
+  min-height: 3.2em;
+  text-align: left;
+}
+
+.verdict-line {
+  display: block;
+}
+
+.verdict-line + .verdict-line {
+  margin-top: 4px;
+}
+
+.ear-verdict .is-good {
+  color: var(--warm-lit);
+}
+
+.ear-verdict .is-bad {
+  color: var(--hot-lit);
+}
+
+.is-strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.song {
+  margin-left: 6px;
+  font: 12px var(--sans);
+  color: var(--text);
+  background: var(--control-fill);
+  border: none;
+  border-radius: var(--radius);
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.ear-answers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.ear-answers.is-hol {
+  grid-template-columns: 1fr 1fr;
+}
+
+.ear-answers.is-sc {
+  display: none;
+}
+
+.answer-button {
+  font: 600 15px var(--sans);
+  color: var(--ink);
+  background: var(--paper);
+  border: none;
+  border-radius: var(--radius);
+  min-height: 52px;
+  padding: 6px 8px;
+  cursor: pointer;
+  line-height: 1.15;
+}
+
+.answer-button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--paper) 88%, var(--warm));
+}
+
+.answer-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.answer-sub {
+  display: block;
+  font: 400 11px var(--sans);
+  color: #6d5b46;
+  margin-top: 2px;
+}
+
+.answer-button.is-new {
+  box-shadow: inset 0 0 0 2px var(--warm);
+}
+
+.answer-button.is-right {
+  background: var(--warm);
+}
+
+.answer-button.is-wrong {
+  background: var(--hot-lit);
+  color: var(--paper);
+}
+
+.answer-button.is-wrong .answer-sub {
+  color: var(--paper);
+}
+
+.ear-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ear-actions .toggle {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.toggle.is-primary {
+  color: var(--warm-lit);
+  background: color-mix(in oklab, var(--warm) 18%, transparent);
+}
+
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 14px;
+}
+
+.dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--control-fill-hover);
+}
+
+.dots i.is-good {
+  background: var(--warm);
+}
+
+.dots i.is-bad {
+  background: var(--hot-lit);
+}
+
+.dots i.is-now {
+  outline: 1px solid var(--text);
+  outline-offset: 1px;
+}
+
+.key-hints {
+  margin: 12px 0 0;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* --- scales: the pattern strip and the explanation ----------------------- */
+
+.sc-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 10px;
+}
+
+.pattern {
+  display: flex;
+  gap: 5px;
+}
+
+.pattern span {
+  min-width: 30px;
+  text-align: center;
+  padding: 3px 0;
+  border-radius: var(--radius);
+  background: var(--control-fill);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.pattern span.is-done {
+  color: var(--text);
+  background: var(--control-fill-hover);
+}
+
+.pattern span.is-now {
+  color: var(--ink);
+  background: var(--warm);
+}
+
+.intro {
+  background: var(--raised);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  color: var(--muted);
+}
+
+.intro p {
+  margin: 0 0 8px;
+}
+
+.intro-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* --- the record panel ---------------------------------------------------- */
+
+.figs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6.5em, 1fr));
+  gap: 12px;
+}
+
+.fig b {
+  display: block;
+  font: 600 26px/1.1 var(--numerals);
+  color: var(--warm-lit);
+  font-variant-numeric: tabular-nums;
+}
+
+.fig:not(:first-child) b {
+  color: var(--text);
+}
+
+.fig small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.fig span {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.record .menu-head {
+  margin-top: 22px;
+}
+
+.item-row,
+.day-row,
+.mix-row {
+  display: grid;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.item-row {
+  grid-template-columns: 8.5em minmax(0, 1fr) 5.5em repeat(2, auto);
+}
+
+.item-row.is-scale {
+  grid-template-columns: 6em minmax(0, 1fr) 7em;
+}
+
+.day-row {
+  grid-template-columns: 3em minmax(0, 1fr) auto;
+}
+
+.day-sub {
+  grid-column: 2 / -1;
+  margin-top: -4px;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+.mix-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.item-name {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.item-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.item-track {
+  position: relative;
+  display: block;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.item-fill {
+  display: block;
+  height: 100%;
+  background: var(--muted);
+}
+
+.item-fill.is-good {
+  background: var(--warm);
+}
+
+.item-fill.is-bad {
+  background: var(--hot);
+}
+
+.song-mini {
+  font: 12px var(--sans);
+  color: var(--muted);
+  background: var(--control-fill);
+  border: none;
+  border-radius: var(--radius);
+  padding: 3px 7px;
+  cursor: pointer;
+}
+
+.song-mini:hover {
+  color: var(--text);
+  background: var(--control-fill-hover);
+}
+
+.timer-track {
+  margin: 4px 0 10px;
+}
+
+.goal-field label {
+  color: var(--faint);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+}
+
+.hint-row {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+.hint-row input {
+  font: 13px var(--sans);
+  color: var(--text);
+  background: var(--control-fill);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  padding: 6px 8px;
+}
+
+#reset {
+  margin-top: 18px;
+}
