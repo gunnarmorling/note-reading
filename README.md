@@ -237,3 +237,21 @@ A3 to E4 at two ledger lines.
 back fast and correct, which the scheduler takes for fluency and stops showing
 you. Use it between trials, not during one — or `Start over` in the player
 menu after a session spent with it open.
+
+## Developing with Claude
+
+`docker-compose.yaml` runs [Claude Code](https://claude.com/claude-code) in a
+container with this repository mounted at `/workspace`:
+
+```
+GH_TOKEN=… docker compose up -d --wait github-proxy
+docker compose run --no-deps --rm --build claude
+```
+
+The proxy keeps running in the background, so later sessions need only the
+second line, and no token in that shell.
+
+If the proxy isn't coming up, `docker compose logs github-proxy` says why —
+usually an unset `GH_TOKEN`.
+
+Claude's settings and login persist in the `claude-config` volume.
